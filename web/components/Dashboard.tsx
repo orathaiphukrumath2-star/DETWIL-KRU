@@ -9,6 +9,7 @@ import {
   Award,
   BadgeCheck,
   BookOpen,
+  Building2,
   ChartColumn,
   CircleCheck,
   FileCheck2,
@@ -29,8 +30,9 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { DeveloperCredit } from "@/components/DeveloperCredit";
 import { detwilProject } from "@/lib/detwil";
-import { approvalLabels, type PublicList } from "@/lib/works";
+import { approvalLabel, type PublicList } from "@/lib/works";
 
 const navigation = [
   { id: "overview", label: "หน้าหลัก", icon: LayoutDashboard },
@@ -240,6 +242,11 @@ export function Dashboard({
     document
       .getElementById("works")
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function showDistrictWorks() {
+    setSearch(detwilProject.districtOffice);
+    selectWorkType("all");
   }
 
   return (
@@ -646,8 +653,8 @@ export function Dashboard({
                 <thead>
                   <tr>
                     <th>ผลงาน / นวัตกรรม</th>
-                    <th>ครูผู้จัดทำ</th>
-                    <th>สถานศึกษา</th>
+                    <th>ผู้จัดทำ</th>
+                    <th>สถานศึกษา / หน่วยงาน</th>
                     <th>การรับรอง</th>
                   </tr>
                 </thead>
@@ -696,7 +703,7 @@ export function Dashboard({
                         <td>{work.schoolName}</td>
                         <td>
                           <span className="approval-badge">
-                            {approvalLabels[work.approvalStatus]}
+                            {approvalLabel(work.approvalStatus, work.schoolName)}
                           </span>
                         </td>
                       </tr>
@@ -746,6 +753,28 @@ export function Dashboard({
           </section>
 
           <section
+            className="schools-band district-band"
+            aria-labelledby="district-title"
+          >
+            <div className="school-heading-icon">
+              <Building2 size={25} strokeWidth={1.5} aria-hidden="true" />
+            </div>
+            <div className="schools-copy">
+              <h2 id="district-title">
+                บุคลากรเขตพื้นที่ · {detwilProject.districtOffice}
+              </h2>
+              <p>
+                ผลงานของศึกษานิเทศก์และบุคลากรสำนักงานเขต
+                แยกจากผลงานของโรงเรียนในสังกัด
+              </p>
+            </div>
+            <button className="secondary-button" onClick={showDistrictWorks}>
+              <LibraryBig size={17} aria-hidden="true" />
+              ดูผลงานบุคลากรเขต
+            </button>
+          </section>
+
+          <section
             id="objectives"
             className="objectives-section"
             aria-labelledby="objectives-title"
@@ -787,6 +816,7 @@ export function Dashboard({
               <strong>DETWIL</strong>
               <span>{detwilProject.ownerAgency}</span>
             </div>
+            <DeveloperCredit />
             {connectionStatus}
           </footer>
         </main>

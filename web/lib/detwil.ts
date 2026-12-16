@@ -4,6 +4,11 @@ export const detwilProject = {
   nameEn: "Digital Ecosystem for Teacher Works and Learning Innovation",
   ownerAgency: "สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย",
   schoolCount: 31,
+  districtOffice: "สพม.หนองคาย",
+  developer: {
+    name: "นางสาวอรทัย ภูอกิจ",
+    position: "ศึกษานิเทศก์ สพม.หนองคาย",
+  },
   currentPhase: "Phase 1 Foundation",
 } as const;
 

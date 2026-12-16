@@ -8,6 +8,17 @@ export const approvalLabels: Record<string, string> = {
   REJECTED: "ไม่รับรอง",
   UNREVIEWED: "ยังไม่ได้รับการรับรอง",
 };
+// The district office is a row in the SCHOOLS sheet, so its staff use the same membership and
+// review steps as a school. The pages list it apart from the 31 schools by its name.
+export function isDistrictOffice(name: string | undefined) {
+  return /^\s*(สพม(?![ก-ฮ])|สำนักงานเขตพื้นที่)/.test(name || "");
+}
+export function approvalLabel(status: string, schoolName?: string) {
+  const label = approvalLabels[status] || status;
+  return isDistrictOffice(schoolName)
+    ? label.replace("โรงเรียน", "หน่วยงาน")
+    : label;
+}
 export const categoryLabels: Record<string, string> = {
   PLAN: "แผนการจัดการเรียนรู้",
   MEDIA: "สื่อที่ใช้ตามแผน",

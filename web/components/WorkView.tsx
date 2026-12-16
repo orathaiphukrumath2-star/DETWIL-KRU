@@ -1,5 +1,10 @@
-import { BadgeCheck, EyeOff, ListOrdered, School, ShieldCheck, UserRound } from "lucide-react";
-import { approvalLabels, categoryLabels, type Work } from "@/lib/works";
+import { BadgeCheck, Building2, EyeOff, ListOrdered, School, ShieldCheck, UserRound } from "lucide-react";
+import {
+  approvalLabel,
+  categoryLabels,
+  isDistrictOffice,
+  type Work,
+} from "@/lib/works";
 import type { CSSProperties } from "react";
 import { pageSections, presentation } from "@/lib/presentation";
 import { AttachmentViewer } from "@/components/AttachmentViewer";
@@ -43,7 +48,11 @@ export function WorkView({
             {c.authorName}
           </span>
           <span>
-            <School size={16} />
+            {isDistrictOffice(c.schoolName) ? (
+              <Building2 size={16} />
+            ) : (
+              <School size={16} />
+            )}
             {c.schoolName}
           </span>
         </div>
@@ -53,7 +62,7 @@ export function WorkView({
           <span>ปีการศึกษา {c.academicYear}</span>
           <span className="approval-badge">
             <BadgeCheck size={15} />
-            {approvalLabels[work.approvalStatus] || work.approvalStatus}
+            {approvalLabel(work.approvalStatus, c.schoolName)}
           </span>
         </div>
       </header>

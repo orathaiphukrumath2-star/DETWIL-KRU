@@ -28,8 +28,9 @@ import {
   Palette,
 } from "lucide-react";
 import {
-  approvalLabels,
+  approvalLabel,
   categoryLabels,
+  isDistrictOffice,
   typeLabels,
   type Attachment,
   type Identity,
@@ -43,7 +44,9 @@ import { MemberAdmin, MemberProfile } from "@/components/Membership";
 import { memberApi as api, MemberApiError } from "@/lib/workClient";
 import { WorkView } from "@/components/WorkView";
 import { FileDownloadButton } from "@/components/AttachmentViewer";
+import { SiteFooter } from "@/components/DeveloperCredit";
 import { GoogleSignInButton } from "@/components/GoogleSignIn";
+import { SchoolOptions } from "@/components/SchoolOptions";
 import {
   attachmentHref,
   gradeLevels,
@@ -797,7 +800,10 @@ export function Studio() {
                             </span>
                             <span className="status-stack">
                               <span className="approval-badge">
-                                {approvalLabels[work.approvalStatus]}
+                                {approvalLabel(
+                                  work.approvalStatus,
+                                  work.content.schoolName,
+                                )}
                               </span>
                               <small>
                                 {work.isPublic ? "เผยแพร่แล้ว" : "ไม่เผยแพร่"}
@@ -870,7 +876,10 @@ export function Studio() {
                   </button>
                   <span className="approval-badge">
                     {selected
-                      ? approvalLabels[selected.approvalStatus]
+                      ? approvalLabel(
+                          selected.approvalStatus,
+                          selected.content.schoolName,
+                        )
                       : "ชุดผลงานใหม่"}
                   </span>
                   <span className="save-state">
@@ -960,7 +969,7 @@ export function Studio() {
                             </label>
                           </div>
                           <label>
-                            สถานศึกษา
+                            สถานศึกษา / หน่วยงาน
                             <select
                               required
                               disabled={Boolean(selected)}
@@ -969,12 +978,8 @@ export function Studio() {
                                 change("schoolId", e.target.value)
                               }
                             >
-                              <option value="">เลือกสถานศึกษา</option>
-                              {list.schools.map((s) => (
-                                <option value={s.id} key={s.id}>
-                                  {s.name}
-                                </option>
-                              ))}
+                              <option value="">เลือกสถานศึกษาหรือหน่วยงาน</option>
+                              <SchoolOptions schools={list.schools} />
                             </select>
                           </label>
                           <details className="optional-texts">
@@ -1452,7 +1457,11 @@ export function Studio() {
                                       SAVE: "บันทึกฉบับร่าง",
                                       PUBLISH: "เผยแพร่",
                                       UNPUBLISH: "ปิดการเผยแพร่",
-                                      SUBMIT_SCHOOL: "ส่งโรงเรียนตรวจ",
+                                      SUBMIT_SCHOOL: isDistrictOffice(
+                                        selected.content.schoolName,
+                                      )
+                                        ? "ส่งหน่วยงานตรวจ"
+                                        : "ส่งโรงเรียนตรวจ",
                                       SUBMIT_DISTRICT: "ส่งเขตตรวจ",
                                       APPROVE: "รับรอง",
                                       RETURN: "ส่งกลับแก้ไข",
@@ -1486,7 +1495,10 @@ export function Studio() {
                     {selected && (
                       <>
                         <span className="approval-badge">
-                          {approvalLabels[selected.approvalStatus]}
+                          {approvalLabel(
+                            selected.approvalStatus,
+                            selected.content.schoolName,
+                          )}
                         </span>
                         <p>
                           {selected.isPublic
@@ -1593,7 +1605,9 @@ export function Studio() {
                                 onClick={() => void command("SUBMIT_SCHOOL")}
                               >
                                 <Send size={17} />
-                                ส่งโรงเรียนตรวจ
+                                {isDistrictOffice(selected.content.schoolName)
+                                  ? "ส่งหน่วยงานตรวจ"
+                                  : "ส่งโรงเรียนตรวจ"}
                               </button>
                             )}
                             {selected.approvalStatus === "SCHOOL_APPROVED" && (
@@ -1708,9 +1722,7 @@ export function Studio() {
           </dialog>
         )}
       </main>
-      <footer className="studio-footer">
-        DETWIL · สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
@@ -1759,14 +1771,32 @@ function AdminPanel({
             เพิ่มโรงเรียน
           </button>
         </form>
-        <ul className="admin-school-list">
-          {data.schools.map((s) => (
-            <li key={s.id}>
-              <strong>{s.name}</strong>
-              <span>{s.code}</span>
-            </li>
+        {[
+          {
+            title: "สำนักงานเขตพื้นที่",
+            items: data.schools.filter((s) => isDistrictOffice(s.name)),
+          },
+          {
+            title: "โรงเรียนในสังกัด",
+            items: data.schools.filter((s) => !isDistrictOffice(s.name)),
+          },
+        ]
+          .filter((group) => group.items.length)
+          .map((group) => (
+            <div className="admin-school-group" key={group.title}>
+              <h3>
+                {group.title} <span>{group.items.length} แห่ง</span>
+              </h3>
+              <ul className="admin-school-list">
+                {group.items.map((s) => (
+                  <li key={s.id}>
+                    <strong>{s.name}</strong>
+                    <span>{s.code}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
       </section>
       <section className="editor-section">
         <h2>
@@ -1808,17 +1838,13 @@ function AdminPanel({
             </select>
           </label>
           <label>
-            สถานศึกษา
+            สถานศึกษา / หน่วยงาน
             <select
               name="schoolId"
               required={["TEACHER", "SCHOOL_ADMIN"].includes(role)}
             >
-              <option value="">เลือกสถานศึกษา</option>
-              {data.schools.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
+              <option value="">เลือกสถานศึกษาหรือหน่วยงาน</option>
+              <SchoolOptions schools={data.schools} />
             </select>
           </label>
           <p className="muted">

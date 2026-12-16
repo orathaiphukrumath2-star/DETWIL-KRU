@@ -13,10 +13,12 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { SiteFooter } from "@/components/DeveloperCredit";
 import {
   GoogleSignInButton,
   googleProfilePreview,
 } from "@/components/GoogleSignIn";
+import { SchoolOptions } from "@/components/SchoolOptions";
 import {
   roleLabels,
   roleStatusLabels,
@@ -89,18 +91,14 @@ function RolePicker({
       </div>
       {chosen.some(needsSchool) && (
         <label>
-          สถานศึกษาสำหรับบทบาทโรงเรียน
+          สถานศึกษา / หน่วยงานที่สังกัด
           <select
             value={schoolId}
             required
             onChange={(e) => update(chosen, e.target.value)}
           >
-            <option value="">เลือกสถานศึกษา</option>
-            {schools.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
+            <option value="">เลือกสถานศึกษาหรือหน่วยงาน</option>
+            <SchoolOptions schools={schools} />
           </select>
         </label>
       )}
@@ -337,6 +335,7 @@ export function Registration() {
           </form>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

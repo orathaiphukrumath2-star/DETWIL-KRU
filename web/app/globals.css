@@ -1343,6 +1343,24 @@ select {
 .theme-bright .evidence-list li, .theme-bright .attachment-viewer { border-radius: 18px; box-shadow: var(--shadow-card); }
 .file-frame, .file-image, .file-placeholder { border-radius: 16px; }
 
+/* District office section and developer credit */
+.schools-band { margin-bottom: 18px; }
+.district-band { margin-bottom: 34px; }
+.district-band::before { background: linear-gradient(90deg, #8b5cf6, #0ea5e9, #10b981); }
+.district-band .school-heading-icon { --g1: #a855f7; --g2: #6d28d9; --glow: rgba(124, 58, 237, .55); }
+.admin-school-group { margin-top: 10px; }
+.admin-school-group h3 { display: flex; align-items: center; gap: 10px; color: var(--green-900); }
+.admin-school-group h3 span { padding: 2px 10px; border-radius: 999px; background: var(--mint-100); color: #14532d; font-size: 12px; font-weight: 600; }
+.developer-credit { display: inline-flex; align-items: center; gap: 10px; padding: 7px 16px 7px 8px; border: 1px solid #a7f3d0; border-radius: 999px; background: linear-gradient(180deg, #fff 0%, #ecfdf5 100%); box-shadow: inset 0 1px 0 #fff, 0 3px 0 #cdebdc; color: #245145; font-size: 13px; line-height: 1.6; text-align: left; }
+.developer-credit strong { font-family: var(--font-head); font-size: 13.5px; font-weight: 600; color: var(--green-900); }
+.developer-credit-icon { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; color: #fff; background: linear-gradient(140deg, #059669, #1d4ed8); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .4); }
+.page-footer { flex-wrap: wrap; }
+.studio-footer { display: grid; justify-items: center; gap: 12px; }
+
+/* Sidebar on short or zoomed screens: keep the agency card off the menu, with a slim scrollbar */
+.sidebar { scrollbar-width: thin; scrollbar-color: rgba(167, 243, 208, .35) transparent; }
+.sidebar .nav-list { margin-bottom: 22px; }
+
 @media (max-width: 1000px) {
   .system-intro { padding: 32px 28px; }
   .system-intro::after { right: 40px; }
@@ -1369,6 +1387,8 @@ select {
   .repository-table tbody td { padding: 12px; font-size: 13px; }
   .objectives-grid { padding: 20px 16px; }
   .schools-band { padding: 20px 18px; }
+  .district-band .secondary-button { width: 100%; }
+  .developer-credit { border-radius: 18px; }
   .studio-tabs { width: 100%; }
   .studio-container h1 { font-size: 25px; }
   .editor-section { padding: 20px 18px; border-radius: 20px; }
