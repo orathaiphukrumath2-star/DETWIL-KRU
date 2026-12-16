@@ -24,7 +24,6 @@ export async function uploadLargeFile(
     work: Work;
     content: WorkContent;
     file: File;
-    mime: string;
     category: string;
     title: string;
     note: string;
@@ -38,7 +37,6 @@ export async function uploadLargeFile(
       id: input.work.id,
       versionId: input.work.versionId,
       name: input.file.name,
-      mime: input.mime,
       size: input.file.size,
       category: input.category,
       title: input.title,

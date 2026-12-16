@@ -1,6 +1,6 @@
 var DETWIL = DETWIL || {};
 
-DETWIL.VERSION = '0.8.0-google-sign-in';
+DETWIL.VERSION = '0.9.0-any-file';
 
 DETWIL.PROJECT = Object.freeze({
   systemName: 'DETWIL',

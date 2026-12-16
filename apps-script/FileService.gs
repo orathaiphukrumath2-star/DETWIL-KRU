@@ -4,11 +4,33 @@ var DETWIL_FILE_MAX_BYTES = 20971520;
 var DETWIL_FILE_CHUNK_BYTES = 2097152;
 var DETWIL_FILE_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 var DETWIL_FILE_PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-var DETWIL_FILE_MIMES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', DETWIL_FILE_DOCX, DETWIL_FILE_PPTX];
+// Any file may be attached. Its type comes from the extension, never from the browser; an extension
+// that is not listed is stored as a plain download. Must match fileTypes in web/lib/files.ts.
+var DETWIL_FILE_TYPES = {
+  pdf: 'application/pdf',
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif',
+  doc: 'application/msword', docx: DETWIL_FILE_DOCX, odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf', txt: 'text/plain',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsm: 'application/vnd.ms-excel.sheet.macroenabled.12', ods: 'application/vnd.oasis.opendocument.spreadsheet', csv: 'text/csv',
+  ppt: 'application/vnd.ms-powerpoint', pptx: DETWIL_FILE_PPTX, ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow', odp: 'application/vnd.oasis.opendocument.presentation',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg',
+  zip: 'application/zip'
+};
+// Programs and scripts could harm whoever downloads them from a public page.
+var DETWIL_FILE_BLOCKED = ['exe', 'msi', 'bat', 'cmd', 'com', 'scr', 'pif', 'cpl', 'msc', 'dll', 'sys', 'lnk', 'reg', 'hta', 'js', 'jse', 'vbs', 'vbe', 'wsf', 'wsh', 'ps1', 'jar', 'apk', 'sh'];
+// Google converts these once to a private PDF, so a draft can show them in the page.
 var DETWIL_FILE_CONVERT = {};
-DETWIL_FILE_CONVERT[DETWIL_FILE_DOCX] = 'application/vnd.google-apps.document';
-DETWIL_FILE_CONVERT[DETWIL_FILE_PPTX] = 'application/vnd.google-apps.presentation';
+['doc', 'docx', 'odt', 'rtf', 'txt'].forEach(function(ext) { DETWIL_FILE_CONVERT[DETWIL_FILE_TYPES[ext]] = 'application/vnd.google-apps.document'; });
+['xls', 'xlsx', 'xlsm', 'ods', 'csv'].forEach(function(ext) { DETWIL_FILE_CONVERT[DETWIL_FILE_TYPES[ext]] = 'application/vnd.google-apps.spreadsheet'; });
+['ppt', 'pptx', 'ppsx', 'odp'].forEach(function(ext) { DETWIL_FILE_CONVERT[DETWIL_FILE_TYPES[ext]] = 'application/vnd.google-apps.presentation'; });
 var DETWIL_DRIVE_API = 'https://www.googleapis.com/drive/v3/files/';
+
+function DETWIL_fileMime_(name) {
+  var parts = String(name || '').toLowerCase().replace(/[.\s]+$/, '').split('.');
+  var extension = parts.length > 1 ? parts.pop() : '';
+  if (DETWIL_FILE_BLOCKED.indexOf(extension) >= 0) DETWIL_workError_('VALIDATION', 'ไม่รับไฟล์โปรแกรม (.' + extension + ') เพราะอาจเป็นอันตรายต่อผู้ดาวน์โหลด');
+  return Object.prototype.hasOwnProperty.call(DETWIL_FILE_TYPES, extension) ? DETWIL_FILE_TYPES[extension] : 'application/octet-stream';
+}
 
 function DETWIL_driveFetch_(url, options) {
   var settings = Object.assign({ method: 'get', muteHttpExceptions: true, followRedirects: false }, options || {});
@@ -77,9 +99,9 @@ function DETWIL_uploadStart_(payload, user) {
   var title = DETWIL_workText_(payload.title, 200, true);
   var note = DETWIL_workText_(payload.note, 500, false);
   var name = DETWIL_workText_(payload.name, 180, true).replace(/[\\/\r\n]/g, '_');
-  var mime = String(payload.mime || '');
+  var mime = DETWIL_fileMime_(name);
   var size = Math.floor(Number(payload.size));
-  if (DETWIL_FILE_MIMES.indexOf(mime) < 0 || !(size > 0) || size > DETWIL_FILE_MAX_BYTES) DETWIL_workError_('VALIDATION', 'รองรับ PDF, รูปภาพ, DOCX, PPTX ขนาดไม่เกิน 20 MB');
+  if (!(size > 0) || size > DETWIL_FILE_MAX_BYTES) DETWIL_workError_('VALIDATION', 'ขนาดไฟล์ต้องไม่เกิน 20 MB');
   var folder = DETWIL_attachmentFolder_();
   var storedName = DETWIL_uuid() + '-' + name;
   var response = DETWIL_driveFetch_('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size,mimeType', {
@@ -178,7 +200,7 @@ function DETWIL_readFileRange_(record, offset) {
   return { name: record.OriginalFileName, mime: record.MimeType, size: size, offset: start, base64: Utilities.base64Encode(bytes) };
 }
 
-// DOCX/PPTX cannot render in a browser, so reviewers see a private PDF made once by Google Drive.
+// Office files cannot render in a browser, so reviewers see a private PDF made once by Google Drive.
 function DETWIL_filePreview_(payload, user, token) {
   var work = DETWIL_workRow_(payload.id);
   if (!DETWIL_canReadWork_(user, work)) DETWIL_workError_('FORBIDDEN', 'ไม่มีสิทธิ์อ่านไฟล์นี้');

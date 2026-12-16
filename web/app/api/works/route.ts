@@ -49,6 +49,7 @@ export async function GET(request: NextRequest) {
     const data = await callWorkApi<PublicList>("publicWorks", {
       search: params.get("search"),
       type: params.get("type"),
+      group: params.get("group"),
       year: params.get("year"),
       page: params.get("page"),
     });

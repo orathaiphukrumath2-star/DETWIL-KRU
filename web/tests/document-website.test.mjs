@@ -113,11 +113,11 @@ test('a 20 MB-class file uploads in 2 MiB parts and saves one new draft version'
   assert.equal(f.records('RECORD_VERSIONS').length, 2);
 });
 
-test('uploads reject oversize, unknown types, stale versions, wrong order and foreign sessions before saving', () => {
+test('uploads reject oversize, programs, stale versions, wrong order and foreign sessions before saving', () => {
   const f = fixture(); const work = f.create();
   const base = { id: work.id, versionId: work.versionId, name: 'a.pdf', mime: 'application/pdf', size: 3 * MiB, category: 'PLAN', title: 'Plan' };
   assert.equal(f.api('uploadStart', { ...base, size: maxFileBytes + 1 }, f.token).error.code, 'VALIDATION');
-  assert.equal(f.api('uploadStart', { ...base, mime: 'text/html' }, f.token).error.code, 'VALIDATION');
+  for (const name of ['game.exe', 'plan.pdf.exe', 'run.BAT', 'app.apk', 'setup.exe. ']) assert.equal(f.api('uploadStart', { ...base, name }, f.token).error.code, 'VALIDATION', name);
   assert.equal(f.api('uploadStart', { ...base, versionId: 'stale' }, f.token).error.code, 'CONFLICT');
   assert.equal(f.api('uploadStart', base, '').error.code, 'UNAUTHORIZED');
   assert.equal(f.drive.sessions.size, 0);
@@ -225,13 +225,17 @@ test('page helpers keep order, labels and hidden sections consistent with the se
   assert.deepEqual(pageSections(content, true, labels).map(s => s.category), ['STUDENT', 'PLAN', 'MEDIA']);
 });
 
-test('file rules accept only the supported types and never build unsafe viewer URLs', () => {
-  assert.equal(fileMimeOf('plan.DOCX', ''), DOCX); assert.equal(fileMimeOf('page.html', 'text/html'), '');
+test('file rules accept any file except programs and never build unsafe viewer URLs', () => {
+  assert.equal(fileMimeOf('plan.DOCX'), DOCX); assert.equal(fileMimeOf('a.b.pdf'), 'application/pdf');
+  for (const name of ['page.html', 'drawing.svg', 'game.sb3', 'noextension', 'x.constructor']) assert.equal(fileMimeOf(name), 'application/octet-stream', name);
+  for (const name of ['game.exe', 'plan.pdf.exe', 'setup.exe. ', 'a.JS']) assert.equal(fileMimeOf(name), '', name);
+  assert.deepEqual(['a.xlsx', 'a.ppt', 'a.mp4', 'a.mp3', 'a.jpg', 'a.csv', 'a.zip'].map(name => fileKind(fileMimeOf(name))), ['sheet', 'slides', 'video', 'audio', 'image', 'sheet', 'other']);
   assert.equal(fileKind('application/pdf'), 'pdf'); assert.equal(fileKind(DOCX), 'document'); assert.equal(fileKind(undefined), 'other');
   assert.deepEqual(chunkOffsets(5 * MiB + 1), [0, 2 * MiB, 4 * MiB]); assert.equal(Math.ceil(maxFileBytes / fileChunkBytes), 10);
   assert.equal(driveViewerUrl('1AbC_def-0123456789'), 'https://drive.google.com/file/d/1AbC_def-0123456789/preview');
   for (const id of ['', 'short', '../../evil', 'x" onload="alert(1)', undefined]) assert.equal(driveViewerUrl(id), '');
-  assert.equal(trustedFileMime('text/html'), 'application/octet-stream'); assert.equal(trustedFileMime('image/png'), 'image/png');
+  for (const mime of ['text/html', 'image/svg+xml', 'text/plain', 'application/zip']) assert.equal(trustedFileMime(mime), 'application/octet-stream');
+  assert.equal(trustedFileMime('image/png'), 'image/png'); assert.equal(trustedFileMime('video/mp4'), 'video/mp4');
   const gas = readFileSync(new URL('../../apps-script/FileService.gs', import.meta.url), 'utf8');
   assert.equal(Number(gas.match(/DETWIL_FILE_CHUNK_BYTES = (\d+)/)[1]), fileChunkBytes);
   assert.equal(Number(gas.match(/DETWIL_FILE_MAX_BYTES = (\d+)/)[1]), maxFileBytes);

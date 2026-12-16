@@ -30,8 +30,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { DeveloperCredit } from "@/components/DeveloperCredit";
+import { useDrawer } from "@/components/useDrawer";
 import { detwilProject } from "@/lib/detwil";
-import { approvalLabel, type PublicList } from "@/lib/works";
+import {
+  approvalLabel,
+  subjectGroups,
+  subjectTags,
+  type PublicList,
+} from "@/lib/works";
 
 const navigation = [
   { id: "overview", label: "หน้าหลัก", icon: LayoutDashboard },
@@ -133,10 +139,11 @@ export function Dashboard({
 }: {
   connectionStatus: ReactNode;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useDrawer();
   const [activeSection, setActiveSection] = useState("overview");
   const [academicYear, setAcademicYear] = useState("all");
   const [workType, setWorkType] = useState("all");
+  const [subjectGroup, setSubjectGroup] = useState("all");
   const [search, setSearch] = useState("");
   const [publicData, setPublicData] = useState<PublicList | null>(null);
   const [dataError, setDataError] = useState("");
@@ -144,11 +151,12 @@ export function Dashboard({
   const [page, setPage] = useState(1);
   const periodLabel =
     academicYear === "all" ? "ทุกปีการศึกษา" : `ปีการศึกษา ${academicYear}`;
-  const filtered = workType !== "all" || search.trim() !== "";
+  const filtered =
+    workType !== "all" || subjectGroup !== "all" || search.trim() !== "";
 
   useEffect(() => {
     setPage(1);
-  }, [search, workType, academicYear]);
+  }, [search, workType, subjectGroup, academicYear]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -158,6 +166,7 @@ export function Dashboard({
         const query = new URLSearchParams({
           search,
           type: workType,
+          group: subjectGroup,
           year: academicYear,
           page: String(page),
         });
@@ -183,7 +192,7 @@ export function Dashboard({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [academicYear, workType, search, page]);
+  }, [academicYear, workType, subjectGroup, search, page]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -205,29 +214,6 @@ export function Dashboard({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 761px)");
-    const closeOnDesktop = () => {
-      if (desktop.matches) setMenuOpen(false);
-    };
-    desktop.addEventListener("change", closeOnDesktop);
-    return () => desktop.removeEventListener("change", closeOnDesktop);
-  }, []);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [menuOpen]);
-
   function selectWorkType(key: string) {
     setWorkType(key);
     setActiveSection("works");
@@ -238,6 +224,7 @@ export function Dashboard({
 
   function showDistrictWorks() {
     setSearch(detwilProject.districtOffice);
+    setSubjectGroup("all");
     selectWorkType("all");
   }
 
@@ -614,6 +601,18 @@ export function Dashboard({
                 />
               </label>
               <select
+                value={subjectGroup}
+                onChange={(event) => setSubjectGroup(event.target.value)}
+                aria-label="กรองกลุ่มสาระการเรียนรู้"
+              >
+                <option value="all">ทุกกลุ่มสาระ</option>
+                {subjectGroups.map((group) => (
+                  <option key={group} value={group}>
+                    {group}
+                  </option>
+                ))}
+              </select>
+              <select
                 value={workType}
                 onChange={(event) => setWorkType(event.target.value)}
                 aria-label="กรองประเภทผลงาน"
@@ -630,6 +629,7 @@ export function Dashboard({
                   className="icon-button"
                   onClick={() => {
                     setWorkType("all");
+                    setSubjectGroup("all");
                     setSearch("");
                   }}
                   aria-label="ล้างตัวกรองผลงาน"
@@ -688,7 +688,7 @@ export function Dashboard({
                             <ArrowUpRight size={15} />
                           </Link>
                           <small className="repository-subject">
-                            {work.subject} · {work.gradeLevel}
+                            {subjectTags(work).join(" · ")}
                           </small>
                         </td>
                         <td>{work.authorName}</td>

@@ -1,5 +1,9 @@
 var DETWIL_WORK_ACTIONS = ['googleLogin', 'publicWorks', 'publicWork', 'session', 'workspace', 'logout', 'myWorks', 'getWork', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'uploadStart', 'uploadChunk', 'filePreview', 'downloadFile', 'adminData', 'saveSchool', 'createUser'];
-var DETWIL_WORK_TYPES = ['lesson', 'media', 'obec', 'research'];
+var DETWIL_WORK_TYPES = ['lesson', 'media', 'research'];
+// The eight learning areas of the basic education core curriculum, plus learner development activities.
+var DETWIL_SUBJECT_GROUPS = ['ภาษาไทย', 'คณิตศาสตร์', 'วิทยาศาสตร์และเทคโนโลยี', 'สังคมศึกษา ศาสนา และวัฒนธรรม', 'สุขศึกษาและพลศึกษา', 'ศิลปะ', 'การงานอาชีพ', 'ภาษาต่างประเทศ', 'กิจกรรมพัฒนาผู้เรียน'];
+// Menu groups of a member's own works. "public" is a separate filter because it overlaps these.
+var DETWIL_WORK_GROUPS = { draft: ['DRAFT', 'RETURNED', 'REJECTED'], pending: ['SCHOOL_PENDING', 'DISTRICT_PENDING'], approved: ['SCHOOL_APPROVED', 'DISTRICT_APPROVED'] };
 var DETWIL_SECTION_KEYS = ['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'];
 
 function DETWIL_workError_(code, message) {
@@ -92,11 +96,25 @@ function DETWIL_startSession_(user, payload) {
   return { token: sessionToken, user: DETWIL_identity_(user), maxAge: maxAge, workspace: payload.includeWorkspace === true ? DETWIL_workspace_(user, payload) : undefined };
 }
 
+function DETWIL_inQueue_(user, w) {
+  return w.OwnerUserID !== user.UserID && DETWIL_canReadWork_(user, w) && (user.PrimaryRole === 'SCHOOL_ADMIN' ? w.ApprovalStatus === 'SCHOOL_PENDING' : DETWIL_areaRole_(user) && w.ApprovalStatus === 'DISTRICT_PENDING');
+}
+
+function DETWIL_inGroup_(w, group) {
+  if (group === 'public') return DETWIL_bool(w.IsPublic);
+  return !DETWIL_WORK_GROUPS[group] || DETWIL_WORK_GROUPS[group].indexOf(w.ApprovalStatus) >= 0;
+}
+
 function DETWIL_myWorks_(user, payload) {
-  var rows = DETWIL_readAll('WORKS').filter(function(w) { return !DETWIL_bool(w.IsDeleted) && DETWIL_canReadWork_(user, w) && (payload.queue ? (w.OwnerUserID !== user.UserID && (user.PrimaryRole === 'SCHOOL_ADMIN' ? w.ApprovalStatus === 'SCHOOL_PENDING' : DETWIL_areaRole_(user) && w.ApprovalStatus === 'DISTRICT_PENDING')) : w.OwnerUserID === user.UserID); });
+  var live = DETWIL_readAll('WORKS').filter(function(w) { return !DETWIL_bool(w.IsDeleted); });
+  var own = live.filter(function(w) { return w.OwnerUserID === user.UserID; });
+  var queue = live.filter(function(w) { return DETWIL_inQueue_(user, w); });
+  var counts = { all: own.length, queue: queue.length };
+  ['draft', 'pending', 'approved', 'public'].forEach(function(group) { counts[group] = own.filter(function(w) { return DETWIL_inGroup_(w, group); }).length; });
+  var rows = payload.queue ? queue : own.filter(function(w) { return DETWIL_inGroup_(w, String(payload.status || '')); });
   rows.reverse();
   var offset = Math.max(0, Math.floor(Number(payload.offset) || 0));
-  return { items: rows.slice(offset, offset + 30).map(DETWIL_privateProjection_), total: rows.length, schools: DETWIL_readAll('SCHOOLS').filter(function(s) { return s.Status === 'ACTIVE' && !DETWIL_bool(s.IsDeleted) && (DETWIL_areaRole_(user) || s.SchoolID === user.SchoolID); }).map(function(s) { return { id: s.SchoolID, name: s.SchoolName }; }) };
+  return { items: rows.slice(offset, offset + 30).map(DETWIL_privateProjection_), total: rows.length, counts: counts, schools: DETWIL_readAll('SCHOOLS').filter(function(s) { return s.Status === 'ACTIVE' && !DETWIL_bool(s.IsDeleted) && (DETWIL_areaRole_(user) || s.SchoolID === user.SchoolID); }).map(function(s) { return { id: s.SchoolID, name: s.SchoolName }; }) };
 }
 
 function DETWIL_workDetails_(work) {
@@ -125,6 +143,22 @@ function DETWIL_workGrade_(value) {
   return 'มัธยมศึกษาปีที่ ' + match[1];
 }
 
+// The district office is one row in SCHOOLS. Its staff attach any file and have no class level.
+function DETWIL_isDistrictOffice_(name) { return /^\s*(สพม(?![ก-ฮ])|สำนักงานเขตพื้นที่)/.test(String(name || '')); }
+
+function DETWIL_subjectGroup_(value) {
+  var group = String(value || '').trim();
+  if (group && DETWIL_SUBJECT_GROUPS.indexOf(group) < 0) DETWIL_workError_('VALIDATION', 'กลุ่มสาระการเรียนรู้ไม่ถูกต้อง');
+  return group;
+}
+
+// Teachers need a plan and teaching media; district staff need any one file or link.
+function DETWIL_requireEvidence_(content, isReady) {
+  var ready = content.attachments.filter(isReady);
+  if (DETWIL_isDistrictOffice_(content.schoolName)) return ready.length > 0;
+  return ready.some(function(a) { return a.category === 'PLAN'; }) && ready.some(function(a) { return a.category === 'MEDIA'; });
+}
+
 function DETWIL_areaRole_(user) { return ['SUPER_ADMIN', 'AREA_ADMIN', 'SUPERVISOR'].indexOf(user.PrimaryRole) >= 0; }
 function DETWIL_canReadWork_(user, work) { return user.UserID === work.OwnerUserID || DETWIL_areaRole_(user) || (user.PrimaryRole === 'SCHOOL_ADMIN' && user.SchoolID && user.SchoolID === work.SchoolID); }
 function DETWIL_requireOwner_(user, work) { if (user.UserID !== work.OwnerUserID) DETWIL_workError_('FORBIDDEN', 'เฉพาะเจ้าของผลงานเท่านั้น'); }
@@ -139,14 +173,15 @@ function DETWIL_cleanContent_(input, user, work) {
   var schoolId = work ? work.SchoolID : (DETWIL_areaRole_(user) ? value.schoolId : user.SchoolID);
   var school = DETWIL_findFirstByField('SCHOOLS', 'SchoolID', String(schoolId || ''));
   if (!school || school.Status !== 'ACTIVE') DETWIL_workError_('VALIDATION', 'กรุณาระบุสถานศึกษาที่เปิดใช้งาน');
+  var district = DETWIL_isDistrictOffice_(school.SchoolName);
   // The teacher types only the short identity fields; the page body is generated from the attached files.
-  var content = { title: DETWIL_workText_(value.title, 200, true), subject: DETWIL_workText_(value.subject, 100, true), gradeLevel: DETWIL_workText_(value.gradeLevel, 100, true), academicYear: DETWIL_workText_(value.academicYear, 4, true), workType: value.workType, description: DETWIL_workText_(value.description, 4000, false), objectives: DETWIL_workText_(value.objectives, 3000, false), results: DETWIL_workText_(value.results, 3000, false), authorName: user.DisplayName, schoolId: school.SchoolID, schoolName: school.SchoolName };
-  content.gradeLevel = DETWIL_workGrade_(content.gradeLevel);
+  var content = { title: DETWIL_workText_(value.title, 200, true), subjectGroup: DETWIL_subjectGroup_(value.subjectGroup), subject: DETWIL_workText_(value.subject, 100, !district), gradeLevel: DETWIL_workText_(value.gradeLevel, 100, !district), academicYear: DETWIL_workText_(value.academicYear, 4, true), workType: value.workType, description: DETWIL_workText_(value.description, 4000, false), objectives: DETWIL_workText_(value.objectives, 3000, false), results: DETWIL_workText_(value.results, 3000, false), authorName: user.DisplayName, schoolId: school.SchoolID, schoolName: school.SchoolName };
+  content.gradeLevel = district ? '' : DETWIL_workGrade_(content.gradeLevel);
   content.themeCode = value.themeCode || 'classic';
   content.colorCode = value.colorCode || 'teal';
   if (['classic', 'bright', 'editorial'].indexOf(content.themeCode) < 0 || ['teal', 'blue', 'rose', 'green', 'amber'].indexOf(content.colorCode) < 0) DETWIL_workError_('VALIDATION', 'ธีมหรือสีที่เลือกไม่ถูกต้อง');
   if (!/^25\d{2}$/.test(content.academicYear) || DETWIL_WORK_TYPES.indexOf(content.workType) < 0) DETWIL_workError_('VALIDATION', 'ปีการศึกษาหรือประเภทผลงานไม่ถูกต้อง');
-  content.sections = DETWIL_cleanSections_(value.sections);
+  content.sections = DETWIL_cleanSections_(value.sections, district);
   if (!Array.isArray(value.attachments) || value.attachments.length > 20) DETWIL_workError_('VALIDATION', 'แนบหลักฐานได้ไม่เกิน 20 รายการ');
   content.attachments = value.attachments.map(function(item) {
     if (!item || typeof item !== 'object' || DETWIL_SECTION_KEYS.indexOf(item.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหลักฐานไม่ถูกต้อง');
@@ -170,7 +205,7 @@ function DETWIL_cleanContent_(input, user, work) {
 }
 
 // Page outline: the order, heading text and visibility of the four file groups.
-function DETWIL_cleanSections_(input) {
+function DETWIL_cleanSections_(input, district) {
   var list = input == null ? [] : input;
   if (!Array.isArray(list) || list.length > DETWIL_SECTION_KEYS.length) DETWIL_workError_('VALIDATION', 'หัวข้อในหน้าเว็บไม่ถูกต้อง');
   var seen = {};
@@ -178,7 +213,7 @@ function DETWIL_cleanSections_(input) {
     if (!section || DETWIL_SECTION_KEYS.indexOf(section.category) < 0 || seen[section.category]) DETWIL_workError_('VALIDATION', 'หัวข้อในหน้าเว็บไม่ถูกต้อง');
     seen[section.category] = true;
     var hidden = section.hidden === true;
-    if (hidden && ['PLAN', 'MEDIA'].indexOf(section.category) >= 0) DETWIL_workError_('VALIDATION', 'ซ่อนหัวข้อแผนการจัดการเรียนรู้หรือสื่อไม่ได้ เพราะต้องใช้ตรวจและเผยแพร่');
+    if (hidden && !district && ['PLAN', 'MEDIA'].indexOf(section.category) >= 0) DETWIL_workError_('VALIDATION', 'ซ่อนหัวข้อแผนการจัดการเรียนรู้หรือสื่อไม่ได้ เพราะต้องใช้ตรวจและเผยแพร่');
     return { category: section.category, title: DETWIL_workText_(section.title, 120, false), hidden: hidden };
   });
   DETWIL_SECTION_KEYS.forEach(function(key) { if (!seen[key]) sections.push({ category: key, title: '', hidden: false }); });
@@ -251,13 +286,14 @@ function DETWIL_workflow_(payload, user) {
   var ownerActions = ['PUBLISH', 'UNPUBLISH', 'SUBMIT_SCHOOL', 'SUBMIT_DISTRICT', 'WITHDRAW'];
   if (ownerActions.indexOf(action) >= 0) DETWIL_requireOwner_(user, work);
   if (action === 'PUBLISH' || action === 'SUBMIT_SCHOOL') {
-    if (!content.attachments.some(function(a) { return a.category === 'PLAN'; }) || !content.attachments.some(function(a) { return a.category === 'MEDIA'; })) DETWIL_workError_('VALIDATION', 'กรุณาแนบแผนการสอนและสื่อที่ใช้สอนอย่างน้อยประเภทละ 1 รายการ');
+    if (!DETWIL_requireEvidence_(content, function() { return true; })) DETWIL_workError_('VALIDATION', DETWIL_isDistrictOffice_(content.schoolName) ? 'กรุณาแนบไฟล์หรือลิงก์อย่างน้อย 1 รายการ' : 'กรุณาแนบแผนการสอนและสื่อที่ใช้สอนอย่างน้อยประเภทละ 1 รายการ');
   }
+  if (action === 'SUBMIT_SCHOOL' && !content.subjectGroup && !DETWIL_isDistrictOffice_(content.schoolName)) DETWIL_workError_('VALIDATION', 'กรุณาเลือกกลุ่มสาระการเรียนรู้และบันทึกก่อนส่งตรวจ');
   if (action === 'PUBLISH') {
     if (previous !== 'DISTRICT_APPROVED' || DETWIL_reviewStatus_(work, work.CurrentVersionID) !== 'DISTRICT_APPROVED') DETWIL_workError_('INVALID_STATE', 'ต้องผ่านการตรวจรับรองจากโรงเรียนและเขตในรุ่นนี้ก่อนเผยแพร่');
-    if (!content.attachments.some(function(a) { return a.category === 'PLAN' && a.isPublic; }) || !content.attachments.some(function(a) { return a.category === 'MEDIA' && a.isPublic; })) DETWIL_workError_('VALIDATION', 'กรุณาอนุญาตเผยแพร่แผนการสอนและสื่ออย่างน้อยประเภทละ 1 รายการ');
     var publicContent = JSON.parse(work.ContentJson);
     var hidden = DETWIL_hiddenSections_(publicContent);
+    if (!DETWIL_requireEvidence_(content, function(a) { return a.isPublic && !hidden[a.category]; })) DETWIL_workError_('VALIDATION', DETWIL_isDistrictOffice_(content.schoolName) ? 'กรุณาอนุญาตเผยแพร่ไฟล์หรือลิงก์อย่างน้อย 1 รายการ' : 'กรุณาอนุญาตเผยแพร่แผนการสอนและสื่ออย่างน้อยประเภทละ 1 รายการ');
     publicContent.attachments = publicContent.attachments.filter(function(a) { return a.isPublic && !hidden[a.category]; });
     publicContent = DETWIL_shareForPublication_(work, publicContent);
     work.IsPublic = 'TRUE'; work.PublishedVersionID = work.CurrentVersionID; work.PublishedJson = JSON.stringify(publicContent);
@@ -300,8 +336,8 @@ function DETWIL_uploadFile_(payload, user) {
   DETWIL_requireOwner_(user, work);
   if (['SCHOOL_PENDING', 'DISTRICT_PENDING'].indexOf(work.ApprovalStatus) >= 0) DETWIL_workError_('INVALID_STATE', 'กรุณาถอนคำขอก่อนเพิ่มไฟล์');
   var name = DETWIL_workText_(payload.name, 180, true).replace(/[\\/\r\n]/g, '_');
-  var mime = String(payload.mime || '');
-  if (DETWIL_FILE_MIMES.indexOf(mime) < 0 || typeof payload.base64 !== 'string' || payload.base64.length > 2800000) DETWIL_workError_('VALIDATION', 'รองรับ PDF, รูปภาพ, DOCX, PPTX ขนาดไม่เกิน 2 MB ต่อคำขอ');
+  var mime = DETWIL_fileMime_(name);
+  if (typeof payload.base64 !== 'string' || payload.base64.length > 2800000) DETWIL_workError_('VALIDATION', 'ขนาดไฟล์ต้องไม่เกิน 2 MB ต่อคำขอ');
   var bytes = Utilities.base64Decode(payload.base64);
   if (!bytes.length || bytes.length > DETWIL_FILE_CHUNK_BYTES) DETWIL_workError_('VALIDATION', 'ขนาดไฟล์ต้องไม่เกิน 2 MB ต่อคำขอ');
   var folder = DETWIL_attachmentFolder_();
@@ -336,9 +372,9 @@ function DETWIL_workApi_(action, payload, token) {
     if (action === 'publicWorks') {
       var approvals = DETWIL_approvalIndex_(DETWIL_readAll('WORKFLOW_LOG'));
       var works = DETWIL_readAll('WORKS').filter(function(w) { return !DETWIL_bool(w.IsDeleted) && DETWIL_bool(w.IsPublic) && w.PublishedJson && approvals[w.WorkID + ':' + w.PublishedVersionID] === 'DISTRICT_APPROVED'; });
-      var summaries = works.map(function(w) { var c = JSON.parse(w.PublishedJson); return { id: w.WorkID, title: c.title, authorName: c.authorName, schoolName: c.schoolName, subject: c.subject, gradeLevel: c.gradeLevel, academicYear: c.academicYear, workType: c.workType, approvalStatus: 'DISTRICT_APPROVED' }; });
+      var summaries = works.map(function(w) { var c = JSON.parse(w.PublishedJson); return { id: w.WorkID, title: c.title, authorName: c.authorName, schoolName: c.schoolName, subjectGroup: c.subjectGroup || '', subject: c.subject, gradeLevel: c.gradeLevel, academicYear: c.academicYear, workType: c.workType, approvalStatus: 'DISTRICT_APPROVED' }; });
       var query = String(payload.search || '').toLowerCase().slice(0, 200);
-      summaries = summaries.filter(function(w) { return (!payload.year || payload.year === 'all' || w.academicYear === payload.year) && (!payload.type || payload.type === 'all' || w.workType === payload.type) && (!query || [w.title, w.authorName, w.schoolName].join(' ').toLowerCase().indexOf(query) >= 0); });
+      summaries = summaries.filter(function(w) { return (!payload.year || payload.year === 'all' || w.academicYear === payload.year) && (!payload.type || payload.type === 'all' || w.workType === payload.type) && (!payload.group || payload.group === 'all' || w.subjectGroup === payload.group) && (!query || [w.title, w.authorName, w.schoolName].join(' ').toLowerCase().indexOf(query) >= 0); });
       var page = Math.max(1, Math.min(10000, Math.floor(Number(payload.page) || 1)));
       var counts = {}; summaries.forEach(function(w) { counts[w.workType] = (counts[w.workType] || 0) + 1; });
       summaries.reverse();

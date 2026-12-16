@@ -19,12 +19,45 @@ export function approvalLabel(status: string, schoolName?: string) {
     ? label.replace("โรงเรียน", "หน่วยงาน")
     : label;
 }
+// The eight learning areas plus learner development activities. Must match DETWIL_SUBJECT_GROUPS.
+export const activityGroup = "กิจกรรมพัฒนาผู้เรียน";
+export const subjectGroups = [
+  "ภาษาไทย",
+  "คณิตศาสตร์",
+  "วิทยาศาสตร์และเทคโนโลยี",
+  "สังคมศึกษา ศาสนา และวัฒนธรรม",
+  "สุขศึกษาและพลศึกษา",
+  "ศิลปะ",
+  "การงานอาชีพ",
+  "ภาษาต่างประเทศ",
+  activityGroup,
+];
+/** Learning area first, then the subject, then the class level; blank parts are left out. */
+export function subjectTags(work: {
+  subjectGroup?: string;
+  subject: string;
+  gradeLevel: string;
+}) {
+  return [
+    ...new Set([work.subjectGroup, work.subject, work.gradeLevel]),
+  ].filter((part): part is string => Boolean(part));
+}
 export const categoryLabels: Record<string, string> = {
   PLAN: "แผนการจัดการเรียนรู้",
   MEDIA: "สื่อที่ใช้ตามแผน",
   STUDENT: "ผลงานผู้เรียน",
   EVIDENCE: "หลักฐานและผลการจัดการเรียนรู้",
 };
+// District staff attach any file, so their default headings do not name a lesson plan.
+const districtCategoryLabels: Record<string, string> = {
+  PLAN: "เอกสารและรายงาน",
+  MEDIA: "สื่อและนวัตกรรม",
+  STUDENT: "ภาพกิจกรรม",
+  EVIDENCE: "หลักฐานและผลการดำเนินงาน",
+};
+export function categoryLabelsFor(schoolName?: string) {
+  return isDistrictOffice(schoolName) ? districtCategoryLabels : categoryLabels;
+}
 export const typeLabels: Record<string, string> = {
   lesson: "แผนการเรียนรู้",
   media: "สื่อและนวัตกรรม",
@@ -48,6 +81,7 @@ export type Attachment = {
 export type WorkSection = { category: string; title: string; hidden: boolean };
 export type WorkContent = {
   title: string;
+  subjectGroup?: string;
   subject: string;
   gradeLevel: string;
   academicYear: string;
@@ -120,7 +154,13 @@ export const roleStatusLabels: Record<string, string> = {
 };
 export type RoleRequest = { role: string; schoolId: string };
 export type School = { id: string; name: string; code?: string };
-export type WorkList = { items: Work[]; total: number; schools: School[] };
+export type WorkList = {
+  items: Work[];
+  total: number;
+  schools: School[];
+  // Number of works behind each menu entry.
+  counts?: Record<string, number>;
+};
 export type Workspace = {
   user: Identity;
   works?: WorkList;
@@ -130,6 +170,7 @@ export type Workspace = {
 export type PublicSummary = {
   id: string;
   title: string;
+  subjectGroup?: string;
   subject: string;
   authorName: string;
   schoolName: string;

@@ -1,13 +1,29 @@
-import { BadgeCheck, Building2, EyeOff, ListOrdered, School, ShieldCheck, UserRound } from "lucide-react";
+import {
+  BadgeCheck,
+  Building2,
+  EyeOff,
+  ListOrdered,
+  School,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import {
   approvalLabel,
-  categoryLabels,
+  categoryLabelsFor,
   isDistrictOffice,
+  subjectTags,
   type Work,
 } from "@/lib/works";
 import type { CSSProperties } from "react";
-import { pageSections, presentation } from "@/lib/presentation";
+import {
+  lockedSections,
+  pageSections,
+  presentation,
+  viewerGroups,
+} from "@/lib/presentation";
+import { isGalleryItem } from "@/lib/viewer";
 import { AttachmentViewer } from "@/components/AttachmentViewer";
+import { PhotoGallery } from "@/components/PhotoGallery";
 
 // The work website is generated from the attached files: one section per file group,
 // in the teacher's chosen order, with an automatic table of contents.
@@ -20,7 +36,13 @@ export function WorkView({
 }) {
   const c = work.content;
   const style = presentation(c.themeCode, c.colorCode);
-  const sections = pageSections(c, preview, categoryLabels);
+  const district = isDistrictOffice(c.schoolName);
+  const sections = pageSections(
+    c,
+    preview,
+    categoryLabelsFor(c.schoolName),
+    district ? [] : lockedSections,
+  );
   return (
     <article
       className={`work-document theme-${style.theme.code}`}
@@ -48,17 +70,14 @@ export function WorkView({
             {c.authorName}
           </span>
           <span>
-            {isDistrictOffice(c.schoolName) ? (
-              <Building2 size={16} />
-            ) : (
-              <School size={16} />
-            )}
+            {district ? <Building2 size={16} /> : <School size={16} />}
             {c.schoolName}
           </span>
         </div>
         <div className="work-tags">
-          <span>{c.subject}</span>
-          <span>{c.gradeLevel}</span>
+          {subjectTags(c).map((tag) => (
+            <span key={tag}>{tag}</span>
+          ))}
           <span>ปีการศึกษา {c.academicYear}</span>
           <span className="approval-badge">
             <BadgeCheck size={15} />
@@ -119,14 +138,23 @@ export function WorkView({
               <span>{section.items.length} รายการ</span>
             </div>
             <div className="viewer-list">
-              {section.items.map((item) => (
-                <AttachmentViewer
-                  key={item.id}
-                  workId={work.id}
-                  item={item}
-                  preview={preview}
-                />
-              ))}
+              {viewerGroups(section.items, isGalleryItem).map((group) =>
+                group.gallery ? (
+                  <PhotoGallery
+                    key={group.items[0].id}
+                    workId={work.id}
+                    items={group.items}
+                    preview={preview}
+                  />
+                ) : (
+                  <AttachmentViewer
+                    key={group.items[0].id}
+                    workId={work.id}
+                    item={group.items[0]}
+                    preview={preview}
+                  />
+                ),
+              )}
             </div>
           </section>
         ))}

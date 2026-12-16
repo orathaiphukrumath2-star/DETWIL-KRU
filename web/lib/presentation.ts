@@ -11,7 +11,10 @@ import type {
 export const sectionKeys = ["PLAN", "MEDIA", "STUDENT", "EVIDENCE"];
 export const lockedSections = ["PLAN", "MEDIA"];
 
-export function sectionList(sections?: WorkSection[]): WorkSection[] {
+export function sectionList(
+  sections?: WorkSection[],
+  locked: string[] = lockedSections,
+): WorkSection[] {
   const seen = new Set<string>();
   const list: WorkSection[] = [];
   for (const section of sections || []) {
@@ -21,7 +24,7 @@ export function sectionList(sections?: WorkSection[]): WorkSection[] {
     list.push({
       category: section.category,
       title: String(section.title || "").slice(0, 120),
-      hidden: section.hidden === true && !lockedSections.includes(section.category),
+      hidden: section.hidden === true && !locked.includes(section.category),
     });
   }
   for (const key of sectionKeys)
@@ -33,8 +36,9 @@ export function moveSection(
   sections: WorkSection[] | undefined,
   category: string,
   delta: number,
+  locked: string[] = lockedSections,
 ) {
-  const list = sectionList(sections);
+  const list = sectionList(sections, locked);
   const from = list.findIndex((section) => section.category === category);
   const to = from + delta;
   if (from < 0 || to < 0 || to >= list.length) return list;
@@ -64,8 +68,9 @@ export function pageSections(
   content: WorkContent,
   includeHidden: boolean,
   labels: Record<string, string>,
+  locked: string[] = lockedSections,
 ) {
-  return sectionList(content.sections)
+  return sectionList(content.sections, locked)
     .filter((section) => includeHidden || !section.hidden)
     .map((section) => ({
       ...section,
@@ -75,6 +80,21 @@ export function pageSections(
       ),
     }))
     .filter((section) => section.items.length > 0);
+}
+
+// Photos next to each other share one gallery; every other item keeps its own viewer.
+export function viewerGroups(
+  items: Attachment[],
+  isImage: (item: Attachment) => boolean,
+) {
+  const groups: { gallery: boolean; items: Attachment[] }[] = [];
+  for (const item of items) {
+    const gallery = isImage(item);
+    const last = groups[groups.length - 1];
+    if (gallery && last?.gallery) last.items.push(item);
+    else groups.push({ gallery, items: [item] });
+  }
+  return groups;
 }
 
 export const gradeLevels = Array.from(
@@ -122,6 +142,31 @@ export function attachmentHref(
   } catch {
     return "";
   }
+}
+
+// The menu groups of the studio. Must match DETWIL_WORK_GROUPS in apps-script/WorkService.gs.
+const workGroups: Record<string, string[]> = {
+  draft: ["DRAFT", "RETURNED", "REJECTED"],
+  pending: ["SCHOOL_PENDING", "DISTRICT_PENDING"],
+  approved: ["SCHOOL_APPROVED", "DISTRICT_APPROVED"],
+};
+export function inWorkGroup(work: Work, group: string) {
+  if (group === "public") return work.isPublic;
+  return !workGroups[group] || workGroups[group].includes(work.approvalStatus);
+}
+export function updateWorkCounts(
+  counts: Record<string, number> | undefined,
+  previous: Work | null,
+  work: Work,
+) {
+  if (!counts) return counts;
+  const next = { ...counts };
+  for (const group of ["all", "draft", "pending", "approved", "public"]) {
+    const before = previous && inWorkGroup(previous, group) ? 1 : 0;
+    const after = inWorkGroup(work, group) ? 1 : 0;
+    next[group] = Math.max(0, (next[group] || 0) - before + after);
+  }
+  return next;
 }
 
 // Apply the server-confirmed record without an extra Google round trip after every save.

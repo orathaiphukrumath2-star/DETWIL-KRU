@@ -1,19 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   Download,
   ExternalLink,
+  FileArchive,
   FileText,
+  FolderOpen,
+  Globe,
   Image as ImageIcon,
   Link2,
   LoaderCircle,
   Maximize2,
+  Music,
   Presentation,
   RotateCcw,
+  Table2,
+  Video,
+  type LucideIcon,
 } from "lucide-react";
+import { useCheckedFile } from "@/components/useCheckedFile";
 import type { Attachment } from "@/lib/works";
 import { attachmentHref } from "@/lib/presentation";
+import { embedOf, linkHost } from "@/lib/embed";
 import {
   downloadFileBlob,
   driveOpenUrl,
@@ -21,17 +30,8 @@ import {
   fileKind,
   formatBytes,
   saveBlob,
+  type FileKind,
 } from "@/lib/fileClient";
-import { memberApi } from "@/lib/workClient";
-
-type Loaded = {
-  status: "idle" | "loading" | "ready" | "error";
-  progress: number;
-  url: string;
-  mime: string;
-  message: string;
-};
-const idle: Loaded = { status: "idle", progress: 0, url: "", mime: "", message: "" };
 
 export function FileDownloadButton({
   workId,
@@ -64,7 +64,9 @@ export function FileDownloadButton({
             });
             saveBlob(file.blob, item.fileName || file.name);
           } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "ดาวน์โหลดไม่สำเร็จ");
+            setError(
+              cause instanceof Error ? cause.message : "ดาวน์โหลดไม่สำเร็จ",
+            );
           } finally {
             setProgress(null);
           }
@@ -88,6 +90,18 @@ export function FileDownloadButton({
   );
 }
 
+const kindIcons: Record<FileKind, LucideIcon> = {
+  pdf: FileText,
+  image: ImageIcon,
+  document: FileText,
+  sheet: Table2,
+  slides: Presentation,
+  video: Video,
+  audio: Music,
+  other: FileArchive,
+};
+
+// Shows the content itself inside the page: uploaded files, and links to services that allow it.
 export function AttachmentViewer({
   workId,
   item,
@@ -98,98 +112,51 @@ export function AttachmentViewer({
   preview: boolean;
 }) {
   const kind = fileKind(item.mime);
-  const publicViewer = !preview ? driveViewerUrl(item.viewerId) : "";
-  // Private drafts render through the checked file route, loaded when scrolled near.
-  const privateFile = preview && Boolean(item.fileId && workId);
-  const holder = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState<Loaded>(idle);
+  const isFile = Boolean(item.fileId);
+  const showable = isFile && kind !== "other";
+  // A published file is shared with Google's viewer; drafts go through the checked file route.
+  const publicViewer =
+    !preview && showable ? driveViewerUrl(item.viewerId) : "";
+  const checked = showable && !publicViewer && Boolean(workId);
+  const { holder, loaded, retry } = useCheckedFile<HTMLDivElement>(
+    workId,
+    item,
+    checked,
+    preview,
+  );
+  const [unplayable, setUnplayable] = useState(false);
 
-  useEffect(() => {
-    if (!privateFile || !holder.current) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "300px" },
-    );
-    observer.observe(holder.current);
-    return () => observer.disconnect();
-  }, [privateFile]);
-
-  useEffect(() => {
-    if (!visible) return;
-    const controller = new AbortController();
-    let url = "";
-    void (async () => {
-      setLoaded({ ...idle, status: "loading" });
-      try {
-        let variant: "original" | "pdf" = "original";
-        let mime = item.mime || "";
-        if (!["pdf", "image"].includes(fileKind(mime))) {
-          // DOCX/PPTX are shown as a PDF that Google makes once and keeps private.
-          const info = await memberApi<{ variant: string; mime: string }>(
-            "filePreview",
-            { id: workId, fileId: item.fileId },
-          );
-          variant = info.variant === "pdf" ? "pdf" : "original";
-          mime = variant === "pdf" ? "application/pdf" : info.mime;
-        }
-        if (controller.signal.aborted) return;
-        if (!["pdf", "image"].includes(fileKind(mime))) {
-          setLoaded({
-            ...idle,
-            status: "error",
-            message: "ไฟล์ชนิดนี้แสดงในหน้าไม่ได้ กรุณาดาวน์โหลด",
-          });
-          return;
-        }
-        const file = await downloadFileBlob(workId, item.fileId, {
-          preview: true,
-          variant,
-          signal: controller.signal,
-          onProgress: (progress) =>
-            setLoaded((previous) => ({ ...previous, progress })),
-        });
-        url = URL.createObjectURL(file.blob);
-        setLoaded({ status: "ready", progress: 1, url, mime: file.mime, message: "" });
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        setLoaded({
-          ...idle,
-          status: "error",
-          message:
-            error instanceof Error ? error.message : "แสดงไฟล์ไม่สำเร็จ กรุณาลองใหม่",
-        });
-      }
-    })();
-    return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [visible, attempt, workId, item.fileId, item.mime]);
-
-  const Icon = !item.fileId
-    ? Link2
-    : kind === "image"
-      ? ImageIcon
-      : kind === "slides"
-        ? Presentation
-        : FileText;
-  const meta = item.fileId
+  const link = isFile ? "" : attachmentHref(workId, item);
+  const embed = link ? embedOf(link) : null;
+  const Icon = isFile
+    ? kindIcons[kind]
+    : embed
+      ? {
+          image: ImageIcon,
+          document: FileText,
+          slides: Presentation,
+          video: Video,
+          folder: FolderOpen,
+          form: FileText,
+        }[embed.kind]
+      : Link2;
+  const meta = isFile
     ? [item.fileName, formatBytes(item.size)].filter(Boolean).join(" · ") ||
       "ไฟล์แนบ"
-    : "ลิงก์ภายนอก";
-  const link = item.fileId ? "" : attachmentHref(workId, item);
-  const frameKind = kind === "slides" ? "slides" : kind === "image" ? "image" : "document";
+    : embed?.source || linkHost(link) || "ลิงก์ภายนอก";
+  const frame = isFile
+    ? {
+        pdf: "document",
+        document: "document",
+        sheet: "document",
+        slides: "slides",
+        image: "image",
+        video: "video",
+        audio: "audio",
+        other: "document",
+      }[kind]
+    : embed?.kind || "document";
+  const loadedKind = fileKind(loaded.mime);
 
   return (
     <figure className="attachment-viewer">
@@ -204,16 +171,16 @@ export function AttachmentViewer({
           {item.note && <p className="preserve-text">{item.note}</p>}
         </div>
         <div className="attachment-viewer-actions">
-          {link && (
+          {link && embed && (
             <a
               href={link}
               target="_blank"
               rel="noopener noreferrer"
               className="resource-open"
-              aria-label={`เปิด ${item.title}`}
+              aria-label={`เปิด ${item.title} เต็มจอ`}
             >
-              <ExternalLink size={17} />
-              <span>เปิดเนื้อหา</span>
+              <Maximize2 size={17} />
+              <span>เต็มจอ</span>
             </a>
           )}
           {publicViewer && (
@@ -225,58 +192,118 @@ export function AttachmentViewer({
               aria-label={`เปิด ${item.title} เต็มจอ`}
             >
               <Maximize2 size={17} />
-              <span>เปิดเต็มจอ</span>
+              <span>เต็มจอ</span>
             </a>
           )}
-          {loaded.status === "ready" && (
+          {loaded.status === "ready" && loadedKind === "pdf" && (
             <a
               href={loaded.url}
               target="_blank"
               rel="noopener"
               className="resource-open"
-              aria-label={`เปิด ${item.title} ในแท็บใหม่`}
+              aria-label={`เปิด ${item.title} เต็มจอ`}
             >
-              <ExternalLink size={17} />
-              <span>แท็บใหม่</span>
+              <Maximize2 size={17} />
+              <span>เต็มจอ</span>
             </a>
           )}
-          {item.fileId && !publicViewer && (
+          {isFile && !publicViewer && (
             <FileDownloadButton workId={workId} item={item} preview={preview} />
           )}
         </div>
       </figcaption>
+      {embed && (
+        <>
+          <iframe
+            className={`file-frame frame-${frame}`}
+            src={embed.src}
+            title={item.title}
+            loading="lazy"
+            allow="fullscreen; encrypted-media; picture-in-picture"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+          {preview && embed.needsSharing && (
+            <p className="viewer-hint">
+              ถ้าไม่เห็นเนื้อหา ให้เปิดแชร์ใน {embed.source} เป็น “ทุกคนที่มีลิงก์ดูได้”
+            </p>
+          )}
+        </>
+      )}
+      {link && !embed && (
+        <a
+          className="link-card"
+          href={link}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Globe size={28} aria-hidden="true" />
+          <span>
+            <strong>{linkHost(link)}</strong>
+            เว็บไซต์นี้ไม่อนุญาตให้แสดงในหน้าผลงาน กดเพื่อเปิดในแท็บใหม่
+          </span>
+          <ExternalLink size={18} aria-hidden="true" />
+        </a>
+      )}
+      {isFile && !showable && (
+        <p className="viewer-hint">
+          ไฟล์ชนิดนี้เปิดดูในหน้าเว็บไม่ได้ กดดาวน์โหลดเพื่อเปิดในเครื่อง
+        </p>
+      )}
       {publicViewer && (
         <iframe
-          className={`file-frame frame-${frameKind}`}
+          className={`file-frame frame-${frame}`}
           src={publicViewer}
           title={`ตัวแสดงไฟล์ ${item.title}`}
           loading="lazy"
           allow="fullscreen"
+          allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
         />
       )}
-      {privateFile && (
-        <div ref={holder} className={`file-stage frame-${frameKind}`}>
-          {loaded.status === "ready" ? (
-            fileKind(loaded.mime) === "image" ? (
+      {checked && (
+        <div ref={holder} className={`file-stage frame-${frame}`}>
+          {loaded.status === "ready" && !unplayable ? (
+            loadedKind === "image" ? (
               <img src={loaded.url} alt={item.title} className="file-image" />
+            ) : loadedKind === "video" ? (
+              <video
+                className="file-video"
+                src={loaded.url}
+                controls
+                playsInline
+                onError={() => setUnplayable(true)}
+              />
+            ) : loadedKind === "audio" ? (
+              <audio
+                className="file-audio"
+                src={loaded.url}
+                controls
+                onError={() => setUnplayable(true)}
+              />
             ) : (
               <iframe
-                className={`file-frame frame-${frameKind}`}
+                className={`file-frame frame-${frame}`}
                 src={loaded.url}
                 title={`ตัวอย่างไฟล์ ${item.title}`}
               />
             )
-          ) : loaded.status === "error" ? (
+          ) : loaded.status === "error" || unplayable ? (
             <div className="file-placeholder" role="status">
-              <span>{loaded.message}</span>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setAttempt((value) => value + 1)}
-              >
-                <RotateCcw size={16} /> ลองอีกครั้ง
-              </button>
+              <span>
+                {unplayable
+                  ? "เบราว์เซอร์นี้เล่นไฟล์นี้ไม่ได้ กรุณาดาวน์โหลด"
+                  : loaded.message}
+              </span>
+              {!unplayable && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={retry}
+                >
+                  <RotateCcw size={16} /> ลองอีกครั้ง
+                </button>
+              )}
             </div>
           ) : (
             <div className="file-placeholder" role="status">
@@ -284,7 +311,7 @@ export function AttachmentViewer({
               <span>
                 {loaded.status === "loading" && loaded.progress > 0
                   ? `กำลังโหลดไฟล์ ${Math.round(loaded.progress * 100)}%`
-                  : kind === "document" || kind === "slides"
+                  : ["document", "sheet", "slides"].includes(kind)
                     ? "กำลังเตรียมตัวอย่างเอกสาร (ครั้งแรกอาจใช้เวลาครู่หนึ่ง)"
                     : "กำลังเตรียมไฟล์"}
               </span>
