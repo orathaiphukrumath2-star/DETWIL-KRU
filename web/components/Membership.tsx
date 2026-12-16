@@ -1,12 +1,11 @@
 "use client";
 import Link from "next/link";
-import { RecoveryAdmin } from "@/components/PasswordRecovery";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Check,
-  CheckCheck,
-  KeyRound,
+  Link2,
   Plus,
   RotateCcw,
   Send,
@@ -14,6 +13,10 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import {
+  GoogleSignInButton,
+  googleProfilePreview,
+} from "@/components/GoogleSignIn";
 import {
   roleLabels,
   roleStatusLabels,
@@ -113,6 +116,9 @@ function RolePicker({
 }
 
 export function Registration() {
+  const router = useRouter();
+  const [credential, setCredential] = useState("");
+  const [googleAttempt, setGoogleAttempt] = useState(0);
   const [options, setOptions] = useState<Options>({ schools: [], roles: [] });
   const [requests, setRequests] = useState<RoleRequest[]>([
     { role: "TEACHER", schoolId: "" },
@@ -123,7 +129,7 @@ export function Registration() {
   const [retry, setRetry] = useState(0);
   const [accountExists, setAccountExists] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  const profile = credential ? googleProfilePreview(credential) : null;
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -202,25 +208,32 @@ export function Registration() {
             </button>
           </div>
         )}
-        {done ? (
-          <section className="registration-success">
-            <CheckCheck size={38} />
-            <h2>สมัครสมาชิกแล้ว</h2>
-            <p>
-              บัญชีพร้อมใช้งานแล้ว เข้าสู่ระบบเพื่อเริ่มจัดทำและส่งผลงานได้ทันที
-            </p>
-            <Link className="primary-button" href="/studio">
-              <KeyRound size={17} />
-              เข้าสู่ระบบ
-            </Link>
+        {!credential ? (
+          <section className="registration-step">
+            <span className="step-number">1</span>
+            <div>
+              <h2>ยืนยันตัวตนด้วยบัญชี Google</h2>
+              <p className="muted">
+                ใช้บัญชี Google ของคุณเป็นบัญชีสมาชิก ไม่ต้องตั้งรหัสผ่าน
+                อีเมลของบัญชีนี้จะเป็นอีเมลสมาชิก
+              </p>
+              <GoogleSignInButton
+                text="signup_with"
+                attempt={googleAttempt}
+                onCredential={(value) => {
+                  setError("");
+                  setAccountExists(false);
+                  setCredential(value);
+                }}
+              />
+            </div>
           </section>
         ) : (
           <form
             className="registration-form"
             onSubmit={async (event) => {
               event.preventDefault();
-              const form = event.currentTarget;
-              const data = new FormData(form);
+              const data = new FormData(event.currentTarget);
               setError("");
               setAccountExists(false);
               if (!requests.some((request) => request.role === "TEACHER")) {
@@ -237,25 +250,24 @@ export function Registration() {
                 );
                 return;
               }
-              if (data.get("password") !== data.get("confirm")) {
-                setError("รหัสผ่านไม่ตรงกัน");
-                return;
-              }
               setBusy(true);
               try {
                 await memberApi("register", {
+                  credential,
                   displayName: data.get("name"),
-                  email: data.get("email"),
-                  password: data.get("password"),
                   website: data.get("website"),
                   roles: requests,
                 });
-                form.reset();
-                setDone(true);
+                // Registration also signs the new member in.
+                router.push("/studio");
               } catch (e) {
-                setAccountExists(
-                  e instanceof MemberApiError && e.code === "ACCOUNT_EXISTS",
-                );
+                const exists =
+                  e instanceof MemberApiError && e.code === "ACCOUNT_EXISTS";
+                setAccountExists(exists);
+                if (e instanceof MemberApiError && e.code === "UNAUTHORIZED") {
+                  setCredential("");
+                  setGoogleAttempt((value) => value + 1);
+                }
                 setError(
                   e instanceof Error ? e.message : "สมัครสมาชิกไม่สำเร็จ",
                 );
@@ -265,6 +277,23 @@ export function Registration() {
             }}
           >
             <fieldset disabled={busy}>
+              <div className="google-account-card">
+                <span className="step-number">1</span>
+                <div>
+                  <strong>บัญชี Google ที่ใช้สมัคร</strong>
+                  <span>{profile?.email || "บัญชี Google ที่ยืนยันแล้ว"}</span>
+                </div>
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => {
+                    setCredential("");
+                    setGoogleAttempt((value) => value + 1);
+                  }}
+                >
+                  เปลี่ยนบัญชี
+                </button>
+              </div>
               <div className="form-grid">
                 <label>
                   ชื่อ-สกุล
@@ -273,38 +302,7 @@ export function Registration() {
                     required
                     maxLength={150}
                     autoComplete="name"
-                  />
-                </label>
-                <label>
-                  อีเมล
-                  <input
-                    name="email"
-                    type="email"
-                    required
-                    maxLength={254}
-                    autoComplete="username"
-                  />
-                </label>
-                <label>
-                  รหัสผ่าน (12–128 ตัวอักษร)
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    minLength={12}
-                    maxLength={128}
-                    autoComplete="new-password"
-                  />
-                </label>
-                <label>
-                  ยืนยันรหัสผ่าน
-                  <input
-                    name="confirm"
-                    type="password"
-                    required
-                    minLength={12}
-                    maxLength={128}
-                    autoComplete="new-password"
+                    defaultValue={profile?.name || ""}
                   />
                 </label>
               </div>
@@ -346,12 +344,10 @@ export function Registration() {
 export function MemberProfile({
   user,
   onUser,
-  onPasswordChanged,
   onError,
 }: {
   user: Identity;
   onUser: (user: Identity) => void;
-  onPasswordChanged: () => void;
   onError: (message: string) => void;
 }) {
   const [schools, setSchools] = useState<School[]>([]);
@@ -498,68 +494,11 @@ export function MemberProfile({
         </div>
       )}
       <section className="editor-section">
-        <h2>เปลี่ยนรหัสผ่าน</h2>
-        <Link className="text-link" href="/forgot-password">
-          จำรหัสผ่านเดิมไม่ได้
-        </Link>
-        <form
-          className="admin-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const data = new FormData(form);
-            if (data.get("password") !== data.get("confirm")) {
-              onError("รหัสผ่านไม่ตรงกัน");
-              return;
-            }
-            void perform(async () => {
-              await memberApi("changePassword", {
-                email: user.email,
-                currentPassword: data.get("current"),
-                password: data.get("password"),
-              });
-              form.reset();
-              onPasswordChanged();
-            });
-          }}
-        >
-          <label>
-            รหัสผ่านเดิม
-            <input
-              name="current"
-              type="password"
-              required
-              maxLength={128}
-              autoComplete="current-password"
-            />
-          </label>
-          <label>
-            รหัสผ่านใหม่
-            <input
-              name="password"
-              type="password"
-              required
-              minLength={12}
-              maxLength={128}
-              autoComplete="new-password"
-            />
-          </label>
-          <label>
-            ยืนยันรหัสผ่านใหม่
-            <input
-              name="confirm"
-              type="password"
-              required
-              minLength={12}
-              maxLength={128}
-              autoComplete="new-password"
-            />
-          </label>
-          <button className="primary-button" disabled={busy}>
-            <KeyRound size={17} />
-            เปลี่ยนรหัสผ่าน
-          </button>
-        </form>
+        <h2>บัญชี Google</h2>
+        <p className="muted">
+          เข้าสู่ระบบด้วยบัญชี Google ของ {user.email} หากต้องเปลี่ยนไปใช้บัญชี
+          Google อื่น กรุณาติดต่อผู้ดูแลระบบ
+        </p>
       </section>
     </div>
   );
@@ -578,7 +517,8 @@ export function MemberAdmin({
 }) {
   const [requests, setRequests] = useState<RoleRequest[]>([]);
   const [memberId, setMemberId] = useState("");
-  const [resetUser, setResetUser] = useState("");
+  const [relinkUser, setRelinkUser] = useState("");
+  const [relinkEmail, setRelinkEmail] = useState("");
   const pending = users.flatMap((user) =>
     user.roles
       .filter((r) => r.status === "PENDING")
@@ -586,7 +526,6 @@ export function MemberAdmin({
   );
   return (
     <div className="member-admin">
-      <RecoveryAdmin />
       <section className="editor-section">
         <h2>
           คำขอบทบาท <span className="approval-badge">{pending.length}</span>
@@ -715,21 +654,31 @@ export function MemberAdmin({
         </ul>
       </section>
       <section className="editor-section">
-        <h2>ตั้งรหัสผ่านชั่วคราวให้สมาชิก</h2>
+        <h2>เปลี่ยนบัญชี Google ของสมาชิก</h2>
+        <p className="muted">
+          ใช้เมื่อสมาชิกเปลี่ยนอีเมลหรือสร้างบัญชี Google ใหม่ ระบบยกเลิกการผูกเดิม
+          ออกจากระบบทุกอุปกรณ์ และผูกบัญชีใหม่เมื่อสมาชิกเข้าสู่ระบบด้วยอีเมลที่ระบุ
+        </p>
         <form
           className="admin-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = event.currentTarget;
-            const data = new FormData(form);
-            const user = users.find((u) => u.userId === resetUser);
+            const user = users.find((u) => u.userId === relinkUser);
             if (!user) return;
-            void onSubmit("resetMemberPassword", {
+            if (
+              !window.confirm(
+                `ยกเลิกการผูกบัญชี Google ของ ${user.displayName} และให้เข้าสู่ระบบด้วย ${relinkEmail} หรือไม่?`,
+              )
+            )
+              return;
+            void onSubmit("relinkGoogle", {
               userId: user.userId,
-              email: user.email,
-              password: data.get("password"),
+              email: relinkEmail,
             }).then((ok) => {
-              if (ok) form.reset();
+              if (ok) {
+                setRelinkUser("");
+                setRelinkEmail("");
+              }
             });
           }}
         >
@@ -737,8 +686,13 @@ export function MemberAdmin({
             สมาชิก
             <select
               required
-              value={resetUser}
-              onChange={(e) => setResetUser(e.target.value)}
+              value={relinkUser}
+              onChange={(e) => {
+                setRelinkUser(e.target.value);
+                setRelinkEmail(
+                  users.find((u) => u.userId === e.target.value)?.email || "",
+                );
+              }}
             >
               <option value="">เลือกสมาชิก</option>
               {users
@@ -751,19 +705,18 @@ export function MemberAdmin({
             </select>
           </label>
           <label>
-            รหัสผ่านชั่วคราว (12–128 ตัวอักษร)
+            อีเมลบัญชี Google ที่จะใช้
             <input
-              name="password"
-              type="password"
+              type="email"
               required
-              minLength={12}
-              maxLength={128}
-              autoComplete="new-password"
+              maxLength={254}
+              value={relinkEmail}
+              onChange={(e) => setRelinkEmail(e.target.value)}
             />
           </label>
-          <button className="primary-button" disabled={busy}>
-            <KeyRound size={17} />
-            ตั้งรหัสผ่านชั่วคราว
+          <button className="primary-button" disabled={busy || !relinkUser}>
+            <Link2 size={17} />
+            ผูกบัญชี Google ใหม่
           </button>
         </form>
       </section>

@@ -1,5 +1,5 @@
 var DETWIL_MEMBER_ROLES = ['TEACHER', 'SCHOOL_ADMIN', 'SUPERVISOR', 'AREA_ADMIN'];
-var DETWIL_MEMBER_ACTIONS = ['registrationOptions', 'register', 'switchRole', 'requestRoles', 'roleDecision', 'assignRoles', 'resetMemberPassword'];
+var DETWIL_MEMBER_ACTIONS = ['registrationOptions', 'register', 'switchRole', 'requestRoles', 'roleDecision', 'assignRoles', 'relinkGoogle'];
 
 function DETWIL_prepareMembershipSystem() {
   DETWIL_owner_();
@@ -33,7 +33,7 @@ function DETWIL_migrateOpenMembership_(owner) {
   var now = DETWIL_nowIso();
   var report = { accountsActivated: 0, teacherRolesActivated: 0, unapprovedWorksUnpublished: 0 };
   DETWIL_readAll('USERS').filter(function(user) {
-    return user.CreatedBy === 'SELF_REGISTRATION' && !DETWIL_bool(user.IsDeleted) && ['ACTIVE', 'PENDING'].indexOf(user.AccountStatus) >= 0 && DETWIL_bool(user.CanLogin) && DETWIL_bool(user.PasswordLoginEnabled) && (!user.StartDate || new Date(user.StartDate).getTime() <= Date.now()) && (!user.EndDate || new Date(user.EndDate).getTime() >= Date.now());
+    return user.CreatedBy === 'SELF_REGISTRATION' && !DETWIL_bool(user.IsDeleted) && ['ACTIVE', 'PENDING'].indexOf(user.AccountStatus) >= 0 && DETWIL_bool(user.CanLogin) && (!user.StartDate || new Date(user.StartDate).getTime() <= Date.now()) && (!user.EndDate || new Date(user.EndDate).getTime() >= Date.now());
   }).forEach(function(user) {
     var credential = DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', user.UserID);
     if (!credential || credential.CredentialStatus !== 'ACTIVE') return;
@@ -90,8 +90,10 @@ function DETWIL_memberContext_(user, session) {
   return user;
 }
 
-function DETWIL_memberIdentity_(user, roles) {
-  return { userId: user.UserID, email: user.Email, displayName: user.DisplayName, role: user.PrimaryRole, schoolId: user.SchoolID, mustChangePassword: Boolean(user.mustChangePassword), accountStatus: user.AccountStatus, activeRoleId: user._activeRoleId || '', roles: roles || user._roles || DETWIL_memberRoles_(user.UserID) };
+function DETWIL_memberIdentity_(user, roles, googleLinked) {
+  var identity = { userId: user.UserID, email: user.Email, displayName: user.DisplayName, role: user.PrimaryRole, schoolId: user.SchoolID, accountStatus: user.AccountStatus, activeRoleId: user._activeRoleId || '', roles: roles || user._roles || DETWIL_memberRoles_(user.UserID) };
+  if (typeof googleLinked === 'boolean') identity.googleLinked = googleLinked;
+  return identity;
 }
 
 function DETWIL_memberAudit_(actor, action, targetId, details) {
@@ -100,16 +102,6 @@ function DETWIL_memberAudit_(actor, action, targetId, details) {
 
 function DETWIL_registrationOptions_() {
   return { schools: DETWIL_readAll('SCHOOLS').filter(function(s) { return s.Status === 'ACTIVE' && !DETWIL_bool(s.IsDeleted); }).map(function(s) { return { id: s.SchoolID, name: s.SchoolName }; }), roles: DETWIL_MEMBER_ROLES, approvalRequired: false, privilegedRolesRequireApproval: ['SCHOOL_ADMIN', 'SUPERVISOR', 'AREA_ADMIN'] };
-}
-
-function DETWIL_passwordMaterial_(payload) {
-  if (typeof payload.passwordProof !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(payload.passwordProof)) DETWIL_workError_('VALIDATION', 'กรุณาตั้งรหัสผ่านผ่านหน้าเว็บ DETWIL');
-  return { value: payload.passwordProof, algorithm: 'SCRYPT_SHA256_V1' };
-}
-
-function DETWIL_memberCredential_(user, material, mustChange, actorId) {
-  var salt = DETWIL_uuid() + DETWIL_uuid();
-  return { CredentialID: DETWIL_uuid(), UserID: user.UserID, Email: user.Email, PasswordSalt: salt, PasswordHash: DETWIL_hashPassword_(material.value, salt, material.algorithm), PasswordAlgorithm: material.algorithm, CredentialStatus: 'ACTIVE', MustChangePassword: mustChange ? 'TRUE' : 'FALSE', FailedLoginCount: 0, PasswordUpdatedAt: DETWIL_nowIso(), CreatedAt: DETWIL_nowIso(), CreatedBy: actorId, IsDeleted: 'FALSE' };
 }
 
 function DETWIL_requestedRoles_(requests) {
@@ -153,21 +145,22 @@ function DETWIL_activateMember_(target, role) {
   DETWIL_workWrite_('USERS', target, 'UserID');
 }
 
+// The email comes only from the verified Google identity, never from the form.
 function DETWIL_register_(payload) {
-  var email = DETWIL_normalizeEmail(payload.email);
-  if (!DETWIL_isPasswordLoginEnabled() || String(payload.website || '')) DETWIL_workError_('VALIDATION', 'ไม่สามารถสมัครสมาชิกได้');
-  if (email.length > 254 || !DETWIL_validateEmail(email)) DETWIL_workError_('VALIDATION', 'อีเมลไม่ถูกต้อง');
-  if (DETWIL_findFirstByField('USERS', 'Email', email)) DETWIL_workError_('ACCOUNT_EXISTS', 'อีเมลนี้มีบัญชีแล้ว กรุณาเข้าสู่ระบบบัญชีเดิม หากยังไม่มีรหัสผ่านให้ติดต่อผู้ดูแล');
+  var google = DETWIL_googleIdentity_(payload);
+  if (String(payload.website || '')) DETWIL_workError_('VALIDATION', 'ไม่สามารถสมัครสมาชิกได้');
+  var email = google.email;
+  if (DETWIL_findFirstByField('USERS', 'Email', email)) DETWIL_workError_('ACCOUNT_EXISTS', 'อีเมลนี้มีบัญชีแล้ว กรุณาเข้าสู่ระบบด้วยบัญชี Google');
+  if (DETWIL_findFirstByField('AUTH_CREDENTIALS', 'PasswordHash', DETWIL_googleSubHash_(google.sub))) DETWIL_workError_('ACCOUNT_EXISTS', 'บัญชี Google นี้ผูกกับสมาชิกแล้ว กรุณาเข้าสู่ระบบ');
   var requests = DETWIL_requestedRoles_(payload.roles);
   var teacher = requests.filter(function(r) { return r.RoleCode === 'TEACHER'; })[0];
   if (!teacher) DETWIL_workError_('VALIDATION', 'กรุณาเลือกบทบาทครู / ผู้จัดทำผลงานและสถานศึกษา เพื่อใช้งานสมาชิกทันที');
-  var user = { UserID: DETWIL_uuid(), Email: email, DisplayName: DETWIL_workText_(payload.displayName, 150, true), SchoolID: teacher.ScopeID, PrimaryRole: 'TEACHER', AccountStatus: 'ACTIVE', CanLogin: 'TRUE', PasswordLoginEnabled: 'TRUE', AuthMode: 'PASSWORD', CreatedAt: DETWIL_nowIso(), CreatedBy: 'SELF_REGISTRATION', IsDeleted: 'FALSE' };
-  var credential = DETWIL_memberCredential_(user, DETWIL_passwordMaterial_(payload), false, user.UserID);
-  DETWIL_workWrite_('AUTH_CREDENTIALS', credential);
+  var user = { UserID: DETWIL_uuid(), Email: email, DisplayName: DETWIL_workText_(payload.displayName, 150, true), SchoolID: teacher.ScopeID, PrimaryRole: 'TEACHER', AccountStatus: 'ACTIVE', CanLogin: 'TRUE', PasswordLoginEnabled: 'FALSE', AuthMode: 'GOOGLE', LastLoginAt: DETWIL_nowIso(), LoginCount: 1, CreatedAt: DETWIL_nowIso(), CreatedBy: 'SELF_REGISTRATION', IsDeleted: 'FALSE' };
+  DETWIL_workWrite_('AUTH_CREDENTIALS', DETWIL_googleCredential_(user, google.sub, null, user.UserID));
   DETWIL_workWrite_('USERS', user);
   DETWIL_addRoleRequests_(user, requests, user, 'SELF_SERVICE');
-  DETWIL_memberAudit_(user, 'REGISTER', user.UserID, 'Teacher access active immediately; reviewer/admin roles require verification; no email sent.');
-  return { registered: true, accountStatus: 'ACTIVE' };
+  DETWIL_memberAudit_(user, 'REGISTER', user.UserID, 'Google account verified; teacher access active immediately; reviewer/admin roles require verification; no email sent.');
+  return DETWIL_startSession_(user, payload);
 }
 
 function DETWIL_memberApi_(action, payload, token) {
@@ -177,6 +170,7 @@ function DETWIL_memberApi_(action, payload, token) {
     if (action === 'registrationOptions') return DETWIL_jsonSuccess(DETWIL_registrationOptions_());
     if (action === 'register') {
       lock = LockService.getScriptLock(); lock.waitLock(30000);
+      if (typeof DETWIL_refreshReads_ === 'function') DETWIL_refreshReads_();
       return DETWIL_jsonSuccess(DETWIL_register_(payload));
     }
     if (!token) DETWIL_workError_('UNAUTHORIZED', 'กรุณาเข้าสู่ระบบ');
@@ -224,16 +218,22 @@ function DETWIL_memberApi_(action, payload, token) {
       DETWIL_activateMember_(member, requested[0]);
       return DETWIL_jsonSuccess({ updated: true });
     }
-    if (action === 'resetMemberPassword') {
-      var account = DETWIL_findFirstByField('USERS', 'UserID', payload.userId);
-      if (!account || account.PrimaryRole === 'SUPER_ADMIN' || DETWIL_memberRoles_(account.UserID).some(function(r) { return r.role === 'SUPER_ADMIN' && r.status === 'ACTIVE'; }) || account.Email !== DETWIL_normalizeEmail(payload.email)) DETWIL_workError_('FORBIDDEN', 'ไม่สามารถตั้งรหัสชั่วคราวให้บัญชีนี้ได้');
-      var cred = DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', account.UserID);
-      var replacement = DETWIL_memberCredential_(account, DETWIL_passwordMaterial_(payload), true, actor.UserID);
-      if (cred) replacement.CredentialID = cred.CredentialID;
-      replacement.LastPasswordResetAt = DETWIL_nowIso(); replacement.ResetBy = actor.UserID;
-      DETWIL_workWrite_('AUTH_CREDENTIALS', replacement, 'CredentialID');
-      DETWIL_readAll('AUTH_SESSIONS').filter(function(s) { return s.UserID === account.UserID; }).forEach(function(s) { s.IsDeleted = 'TRUE'; DETWIL_workWrite_('AUTH_SESSIONS', s, 'SessionID'); });
-      DETWIL_memberAudit_(actor, 'RESET_PASSWORD', account.UserID, 'Temporary password; all sessions revoked.');
+    // Moves a member to another Google account: sets the sign-in email, unlinks the old
+    // Google account and ends every session. The next verified sign-in links the new one.
+    if (action === 'relinkGoogle') {
+      var account = DETWIL_findFirstByField('USERS', 'UserID', String(payload.userId || ''));
+      if (!account || account.UserID === actor.UserID || account.PrimaryRole === 'SUPER_ADMIN' || DETWIL_memberRoles_(account.UserID).some(function(r) { return r.role === 'SUPER_ADMIN' && r.status === 'ACTIVE'; })) DETWIL_workError_('FORBIDDEN', 'ไม่สามารถเปลี่ยนบัญชี Google ของสมาชิกนี้ได้');
+      var email = DETWIL_normalizeEmail(payload.email);
+      if (email.length > 254 || !DETWIL_validateEmail(email)) DETWIL_workError_('VALIDATION', 'อีเมลไม่ถูกต้อง');
+      var holder = DETWIL_findFirstByField('USERS', 'Email', email);
+      if (holder && holder.UserID !== account.UserID) DETWIL_workError_('VALIDATION', 'อีเมลนี้เป็นของสมาชิกอื่นแล้ว');
+      var previousEmail = account.Email;
+      account.Email = email; account.UpdatedAt = DETWIL_nowIso(); account.UpdatedBy = actor.UserID;
+      DETWIL_workWrite_('USERS', account, 'UserID');
+      var credential = DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', account.UserID);
+      if (credential) DETWIL_workWrite_('AUTH_CREDENTIALS', DETWIL_googleCredential_(account, '', credential, actor.UserID), 'CredentialID');
+      DETWIL_revokeSessions_(account.UserID);
+      DETWIL_memberAudit_(actor, 'RELINK_GOOGLE', account.UserID, previousEmail === email ? 'Google account unlinked; sessions revoked.' : 'Sign-in email changed; Google account unlinked; sessions revoked.');
       return DETWIL_jsonSuccess({ updated: true });
     }
     DETWIL_workError_('UNKNOWN_ACTION', 'ไม่พบคำสั่งสมาชิก');

@@ -50,19 +50,24 @@ test('network failures and non-JSON server responses are understandable errors',
     globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
     await assert.rejects(memberApi('session'), error => error.code === 'NETWORK');
     globalThis.fetch = async () => new Response('<html>Gateway timeout</html>', { status: 504 });
-    await assert.rejects(memberApi('passwordLogin'), error => error.code === 'UNAVAILABLE' && !error.message.includes('JSON'));
+    await assert.rejects(memberApi('googleLogin'), error => error.code === 'UNAVAILABLE' && !error.message.includes('JSON'));
   } finally { globalThis.fetch = original; }
 });
 
-test('session outages are not silently interpreted as a signed-out user; recovery routes are linked', () => {
+test('session outages are not silently interpreted as a signed-out user; sign-in uses Google without passwords', () => {
   const source = readFileSync(new URL('../components/Studio.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\.catch\(\(\) => \{\}\)/);
   assert.match(source, /error.code === "UNAUTHORIZED"/);
   assert.match(source, /sessionUnavailable/);
-  assert.match(source, /href="\/forgot-password"/);
-  const recovery = readFileSync(new URL('../components/PasswordRecovery.tsx', import.meta.url), 'utf8');
-  assert.match(recovery, /identityVerified: true/);
-  assert.doesNotMatch(recovery, /localStorage|sessionStorage|setInterval/);
+  assert.match(source, /<GoogleSignInButton/); assert.match(source, /"googleLogin"/);
+  const membership = readFileSync(new URL('../components/Membership.tsx', import.meta.url), 'utf8');
+  for (const text of [source, membership]) {
+    assert.doesNotMatch(text, /type="password"|forgot-password|changePassword|resetMemberPassword|passwordLogin/);
+  }
+  assert.match(membership, /"register", \{\s*credential,/);
+  const button = readFileSync(new URL('../components/GoogleSignIn.tsx', import.meta.url), 'utf8');
+  assert.match(button, /\/api\/auth\/google/); assert.match(button, /nonce: config.nonce/);
+  assert.doesNotMatch(button, /localStorage|sessionStorage|setInterval/);
 });
 
 test('member school options distinguish loading from empty data and allow explicit retry after failure', () => {

@@ -97,7 +97,7 @@ function DETWIL_prepareSchoolRegistration() {
       createdTables: plan.filter(function(item) { return item.operation === 'CREATE'; }).map(function(item) { return item.name; }),
       addedSchools: additions.length,
       activeSchools: DETWIL_registrationOptions_().schools.length,
-      ownerPasswordReady: Boolean(DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', owner.UserID)),
+      ownerGoogleLinked: DETWIL_googleLinked_(DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', owner.UserID)),
       pendingRoleRequests: DETWIL_readAll('USER_ROLES').filter(function(row) { return row.Status === 'PENDING' && !DETWIL_bool(row.IsDeleted); }).length
     };
     console.log(JSON.stringify(report, null, 2));

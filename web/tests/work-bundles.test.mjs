@@ -15,9 +15,8 @@ function fixture() {
     DETWIL_bool: x => x === true || String(x).toUpperCase() === 'TRUE',
     DETWIL_uuid: randomUUID, DETWIL_nowIso: () => new Date().toISOString(),
     DETWIL_getActiveEmail: () => '',
-    DETWIL_isPasswordLoginEnabled: () => true,
-    DETWIL_hashPassword_: (password, salt) => createHash('sha256').update(String(password) + salt).digest('hex'),
     DETWIL_normalizeEmail: x => String(x).trim().toLowerCase(),
+    DETWIL_validateEmail: x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x),
     DETWIL_jsonSuccess: data => ({ ok: true, data }),
     DETWIL_jsonError: (code, message) => ({ ok: false, error: { code, message } }),
     DETWIL_readAll: table => tables[table],
@@ -28,6 +27,8 @@ function fixture() {
   });
   vm.runInContext(readFileSync(new URL('../../apps-script/WorkService.gs', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../apps-script/MembershipService.gs', import.meta.url), 'utf8'), context);
+  vm.runInContext(readFileSync(new URL('../../apps-script/FileService.gs', import.meta.url), 'utf8'), context);
+  vm.runInContext(readFileSync(new URL('../../apps-script/AuthService.gs', import.meta.url), 'utf8'), context);
   context.DETWIL_workWrite_ = (table, row, id) => { const index = id ? tables[table].findIndex(r => r[id] === row[id]) : -1; const clone = JSON.parse(JSON.stringify(row)); if (index >= 0) tables[table][index] = clone; else tables[table].push(clone); };
   const teacher = { UserID: 't1', DisplayName: 'Teacher One', SchoolID: 's1', PrimaryRole: 'TEACHER' };
   const reviewer = { UserID: 'r1', SchoolID: 's1', PrimaryRole: 'SCHOOL_ADMIN' };
@@ -121,11 +122,12 @@ test('HTTPS URL allow-list rejects scripts, credentials, invalid URLs', () => {
 });
 
 test('opaque sessions are hashed, expire, and are checked against current account status', () => {
-  const f = fixture(); const token = 'secret-token'; const u = { ...f.teacher, AccountStatus: 'ACTIVE', CanLogin: 'TRUE', PasswordLoginEnabled: 'TRUE' };
-  f.tables.USERS.push(u); f.tables.AUTH_CREDENTIALS.push({ UserID: u.UserID, CredentialStatus: 'ACTIVE', MustChangePassword: 'FALSE' });
+  const f = fixture(); const token = 'secret-token'; const u = { ...f.teacher, AccountStatus: 'ACTIVE', CanLogin: 'TRUE' };
+  f.tables.USERS.push(u); f.tables.AUTH_CREDENTIALS.push(f.context.DETWIL_googleCredential_(u, 'google-sub', null, u.UserID));
   const session = { TokenHash: f.context.DETWIL_workHash_(token), UserID: u.UserID, ExpiresAt: new Date(Date.now() + 60000).toISOString() }; f.tables.AUTH_SESSIONS.push(session);
   assert.notEqual(session.TokenHash, token); assert.equal(f.context.DETWIL_sessionUser_(token, false).UserID, u.UserID);
   u.AccountStatus = 'DISABLED'; assert.throws(() => f.context.DETWIL_sessionUser_(token, false), /ไม่สามารถเข้า/); u.AccountStatus = 'ACTIVE';
+  f.tables.AUTH_CREDENTIALS[0].PasswordHash = ''; assert.throws(() => f.context.DETWIL_sessionUser_(token, false), /Google/, 'unlinked members must sign in again');
   session.ExpiresAt = '2000-01-01'; assert.throws(() => f.context.DETWIL_sessionUser_(token, false), /หมดเวลา/);
 });
 
@@ -164,26 +166,27 @@ test('approval must belong to the same work and version and include both school 
   assert.throws(()=>f.flow(w,'PUBLISH'),/โรงเรียนและเขต/);
 });
 
-test('anonymous API mutations, forged role payloads and owner bootstrap are rejected', () => {
+test('anonymous API mutations, forged role payloads and retired password actions are rejected', () => {
   const f = fixture();
   const result = f.context.DETWIL_workApi_('saveWork', { content: f.content, role: 'SUPER_ADMIN' }, '');
   assert.equal(result.ok, false); assert.equal(result.error.code, 'UNAUTHORIZED');
-  assert.throws(() => f.context.DETWIL_setupOwner_(''), /ผู้ดูแล/);
-  assert.throws(() => f.context.DETWIL_setupOwner_('forged'), /ลิงก์เปิดใช้งาน/);
+  for (const action of ['passwordLogin', 'changePassword', 'activateOwner']) {
+    assert.equal(f.context.DETWIL_WORK_ACTIONS.includes(action), false, action);
+    assert.equal(f.context.DETWIL_workApi_(action, { email: 'teacher@example.org', password: 'x' }, '').ok, false, action);
+  }
+  assert.equal(f.context.DETWIL_MEMBER_ACTIONS.includes('resetMemberPassword'), false);
+  assert.throws(() => f.context.DETWIL_owner_(), /ผู้ดูแล/);
 });
 
-test('login locks after five failures, issues only a hashed session and forces temporary password changes', () => {
-  const f = fixture(); const password = 'fixture-only-password';
-  const u = { ...f.teacher, Email: 'teacher@example.org', AccountStatus: 'ACTIVE', CanLogin: 'TRUE', PasswordLoginEnabled: 'TRUE' }; f.tables.USERS.push(u);
-  const cred = { CredentialID: 'c1', UserID: u.UserID, CredentialStatus: 'ACTIVE', PasswordSalt: 'salt', PasswordAlgorithm: 'SHA256_ITERATED_V1', PasswordHash: f.context.DETWIL_hashPassword_(password, 'salt'), MustChangePassword: 'TRUE' }; f.tables.AUTH_CREDENTIALS.push(cred);
-  for (let i = 0; i < 5; i++) assert.equal(f.context.DETWIL_workApi_('passwordLogin', { email: u.Email, password: 'wrong' }).error.code, 'INVALID_CREDENTIALS');
-  assert.ok(new Date(f.tables.AUTH_CREDENTIALS[0].LockedUntil).getTime() > Date.now());
-  assert.equal(f.context.DETWIL_workApi_('passwordLogin', { email: u.Email, password }).ok, false);
-  f.tables.AUTH_CREDENTIALS[0].LockedUntil = '';
-  const result = f.context.DETWIL_workApi_('passwordLogin', { email: u.Email, password });
-  assert.equal(result.ok, true); assert.equal(result.data.user.mustChangePassword, true);
-  assert.notEqual(f.tables.AUTH_SESSIONS[0].TokenHash, result.data.token);
-  assert.equal(f.context.DETWIL_workApi_('myWorks', {}, result.data.token).error.code, 'PASSWORD_CHANGE_REQUIRED');
+test('Google sign-in issues only a hashed session and checks the current account on every request', () => {
+  const f = fixture();
+  const u = { ...f.teacher, Email: 'teacher@example.org', AccountStatus: 'ACTIVE', CanLogin: 'TRUE' }; f.tables.USERS.push(u);
+  const result = f.context.DETWIL_workApi_('googleLogin', { google: { sub: 'google-sub', email: ' Teacher@Example.org ', emailVerified: true } });
+  assert.equal(result.ok, true, JSON.stringify(result)); assert.equal(result.data.user.userId, u.UserID);
+  assert.notEqual(f.tables.AUTH_SESSIONS[0].TokenHash, result.data.token); assert.equal(JSON.stringify(f.tables).includes(result.data.token), false);
+  assert.equal(f.context.DETWIL_workApi_('myWorks', {}, result.data.token).ok, true);
+  f.tables.USERS[0].AccountStatus = 'DISABLED';
+  assert.equal(f.context.DETWIL_workApi_('myWorks', {}, result.data.token).error.code, 'FORBIDDEN');
 });
 
 test('frontend and Apps Script schemas stay identical, including migration tables', () => {

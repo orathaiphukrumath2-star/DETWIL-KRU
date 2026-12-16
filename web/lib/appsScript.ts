@@ -7,7 +7,7 @@ export type AppsScriptHealth = {
     version?: string;
     spreadsheetConnected?: boolean;
     rootFolderConnected?: boolean;
-    passwordLoginEnabled?: boolean;
+    gatewayConfigured?: boolean;
     schemaOk?: boolean;
     schemaProblems?: string[];
   };
@@ -97,6 +97,7 @@ export async function getAppsScriptHealth(): Promise<AppsScriptHealth> {
         version: typeof data.version === "string" ? data.version : undefined,
         spreadsheetConnected: data.spreadsheetConnected,
         rootFolderConnected: data.rootFolderConnected,
+        gatewayConfigured: data.gatewayConfigured === true,
         schemaOk: data.schemaOk,
         schemaProblems: data.schemaProblems,
       },

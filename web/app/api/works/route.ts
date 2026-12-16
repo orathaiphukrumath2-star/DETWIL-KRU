@@ -8,36 +8,40 @@ import {
 } from "@/lib/workServer";
 import type { Identity, PublicList, Workspace } from "@/lib/works";
 import { isSameOrigin } from "@/lib/requestSecurity";
-import { allowAuthAttempt, preparePasswordPayload } from "@/lib/passwordServer";
+import { allowAuthAttempt } from "@/lib/rateLimit";
+import {
+  GoogleTokenError,
+  googleNonceCookie,
+  verifyGoogleIdToken,
+} from "@/lib/googleAuth";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const actions = [
-  "activateOwner",
-  "passwordLogin",
+  "googleLogin",
+  "register",
   "session",
   "workspace",
   "logout",
-  "changePassword",
   "myWorks",
   "getWork",
   "saveWork",
   "workflow",
   "uploadFile",
   "attachFile",
+  "uploadStart",
+  "uploadChunk",
+  "filePreview",
   "adminData",
   "saveSchool",
   "createUser",
-  "register",
   "switchRole",
   "requestRoles",
   "roleDecision",
   "assignRoles",
-  "resetMemberPassword",
-  "recoveryRequest",
-  "recoveryRequests",
-  "issuePasswordReset",
-  "completePasswordReset",
+  "relinkGoogle",
 ];
+// These start a session from a Google ID token instead of an existing session cookie.
+const googleActions = ["googleLogin", "register"];
 
 export async function GET(request: NextRequest) {
   try {
@@ -77,9 +81,13 @@ export async function POST(request: NextRequest) {
       throw new WorkApiError("FORBIDDEN", "คำขอไม่ได้มาจากเว็บไซต์นี้");
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new WorkApiError("VALIDATION", "รูปแบบคำขอไม่ถูกต้อง");
+    // One 2 MiB file chunk as base64 plus the work content fits here, and under Vercel's limit.
     const raw = await request.text();
     if (Buffer.byteLength(raw) > 3000000)
-      throw new WorkApiError("VALIDATION", "ไฟล์มีขนาดใหญ่เกิน 2 MB");
+      throw new WorkApiError(
+        "VALIDATION",
+        "ข้อมูลต่อคำขอใหญ่เกินกำหนด กรุณาลองใหม่อีกครั้ง",
+      );
     let body;
     try {
       body = JSON.parse(raw);
@@ -88,32 +96,15 @@ export async function POST(request: NextRequest) {
     }
     if (!body || !actions.includes(body.action))
       throw new WorkApiError("VALIDATION", "ไม่พบคำสั่ง");
+    const input =
+      body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
+        ? (body.payload as Record<string, unknown>)
+        : {};
     const jar = await cookies();
     const token = jar.get(sessionCookie)?.value || "";
-    if (
-      ![
-        "register",
-        "passwordLogin",
-        "activateOwner",
-        "recoveryRequest",
-        "completePasswordReset",
-      ].includes(body.action) &&
-      !token
-    )
+    if (!googleActions.includes(body.action) && !token)
       throw new WorkApiError("UNAUTHORIZED", "กรุณาเข้าสู่ระบบ");
-    if (
-      [
-        "register",
-        "passwordLogin",
-        "activateOwner",
-        "changePassword",
-        "createUser",
-        "resetMemberPassword",
-        "recoveryRequest",
-        "issuePasswordReset",
-        "completePasswordReset",
-      ].includes(body.action)
-    ) {
+    if ([...googleActions, "createUser", "relinkGoogle"].includes(body.action)) {
       const ip = (request.headers.get("x-forwarded-for") || "local")
         .split(",")[0]
         .trim()
@@ -124,21 +115,29 @@ export async function POST(request: NextRequest) {
           "ทำรายการบ่อยเกินไป กรุณารอแล้วลองใหม่",
         );
     }
-    try {
-      body.payload = await preparePasswordPayload(body.action, body.payload);
-    } catch (error) {
-      throw new WorkApiError(
-        "VALIDATION",
-        error instanceof Error ? error.message : "ข้อมูลไม่ถูกต้อง",
-      );
-    }
-    if (body.action === "passwordLogin") {
+    if (googleActions.includes(body.action)) {
+      let google;
+      try {
+        google = await verifyGoogleIdToken(input.credential, {
+          clientId: process.env.GOOGLE_CLIENT_ID || "",
+          nonce: jar.get(googleNonceCookie)?.value || "",
+        });
+      } catch (error) {
+        throw new WorkApiError(
+          "UNAUTHORIZED",
+          error instanceof GoogleTokenError
+            ? error.message
+            : "ยืนยันบัญชี Google ไม่สำเร็จ กรุณาลองใหม่",
+        );
+      }
+      // Apps Script receives only the verified identity, never the token or browser claims.
+      const { credential: _credential, google: _forged, ...rest } = input;
       const result = await callWorkApi<{
         token: string;
         user: Identity;
         maxAge?: number;
         workspace?: Workspace;
-      }>(body.action, body.payload);
+      }>(body.action, { ...rest, google });
       const response = NextResponse.json({
         ok: true,
         data: { ...result.user, workspace: result.workspace },
@@ -150,20 +149,17 @@ export async function POST(request: NextRequest) {
         path: "/",
         maxAge: result.maxAge === 2592000 ? 2592000 : 28800,
       });
+      // One sign-in per nonce: a later attempt starts a new one.
+      response.cookies.delete({ name: googleNonceCookie, path: "/api" });
       response.headers.set("Cache-Control", "no-store");
       return response;
     }
-    const data = await callWorkApi(body.action, body.payload, token);
+    const data = await callWorkApi(body.action, input, token);
     const response = NextResponse.json(
       { ok: true, data },
       { headers: { "Cache-Control": "no-store" } },
     );
-    if (
-      ["logout", "changePassword", "completePasswordReset"].includes(
-        body.action,
-      )
-    )
-      response.cookies.delete(sessionCookie);
+    if (body.action === "logout") response.cookies.delete(sessionCookie);
     return response;
   } catch (error) {
     return errorResponse(error);

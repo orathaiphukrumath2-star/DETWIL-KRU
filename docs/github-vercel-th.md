@@ -36,7 +36,7 @@ git push -u origin main
 3. ตั้ง Framework Preset เป็น Next.js
 4. ตั้ง Root Directory เป็น `web`
 5. ใช้ Node.js 22.x, Install Command `npm ci`, Build Command `npm run build`
-6. ใน Environment Variables เพิ่ม key `APPS_SCRIPT_WEB_APP_URL` และ value เป็น URL `/exec` เดิมของ Google Apps Script
+6. ใน Environment Variables เพิ่ม key `APPS_SCRIPT_WEB_APP_URL` และ value เป็น URL `/exec` เดิมของ Google Apps Script ตั้งแต่รุ่น 0.8 เพิ่ม `APPS_SCRIPT_SHARED_SECRET` และ `GOOGLE_CLIENT_ID` ด้วย ดู[คู่มือเข้าสู่ระบบด้วย Google](google-sign-in-th.md#4-ตั้งค่า-vercel)
 7. ใช้ค่าดังกล่าวกับ Production และ Preview แล้วกด Deploy
 
 `web/.env.local` ใช้เฉพาะในเครื่อง ไม่ได้ส่งขึ้น GitHub หรือ Vercel ให้ตั้งค่า Environment Variables บน Vercel แยกต่างหาก ไม่ต้องใส่ Service Account หรือ Private Key สำหรับการเชื่อมต่อแบบ Apps Script ที่ใช้อยู่

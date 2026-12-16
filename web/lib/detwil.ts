@@ -12,7 +12,7 @@ export const lockedDecisions = [
   "Google Sheets เป็นฐานข้อมูลยืดหยุ่นระยะแรก",
   "Google Drive เก็บไฟล์และเอกสาร",
   "ข้อมูลที่แก้บนชีตได้ควรอยู่บนชีตให้มากที่สุด",
-  "รหัสผ่านเก็บเฉพาะ hash/salt ใน AUTH_CREDENTIALS",
+  "ยืนยันตัวตนด้วยบัญชี Google โดยไม่ใช้รหัสผ่าน (เก็บเฉพาะ hash ของรหัสบัญชีใน AUTH_CREDENTIALS)",
   "Canvas Document Engine อยู่ใน MVP",
 ] as const;
 
@@ -30,5 +30,5 @@ export const foundationSteps = [
   "ตั้งค่า Drive root และ folder",
   "เชื่อม Repository กลาง",
   "เปิด Audit/Error log",
-  "เตรียม Auth แบบ Google และ Password hash",
+  "เข้าสู่ระบบด้วยบัญชี Google",
 ] as const;

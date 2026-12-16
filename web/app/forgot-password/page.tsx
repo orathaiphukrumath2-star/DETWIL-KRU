@@ -1,9 +1,6 @@
-import { ForgotPassword } from "@/components/PasswordRecovery";
+import { redirect } from "next/navigation";
 
-export const metadata = {
-  title: "ลืมรหัสผ่าน | DETWIL",
-  robots: { index: false, follow: false },
-};
-export default function ForgotPasswordPage() {
-  return <ForgotPassword />;
+// Members sign in with Google now; old password links lead to the sign-in page.
+export default function RetiredPasswordPage() {
+  redirect("/studio");
 }

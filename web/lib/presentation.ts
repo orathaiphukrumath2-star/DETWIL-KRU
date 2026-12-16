@@ -1,4 +1,81 @@
-import type { Attachment, Work, WorkList } from "./works";
+// Type-only imports: Node's test runner loads this file directly and cannot resolve "./works".
+import type {
+  Attachment,
+  Work,
+  WorkContent,
+  WorkList,
+  WorkSection,
+} from "./works";
+
+// The generated page groups files under these headings; plan and media are required for review.
+export const sectionKeys = ["PLAN", "MEDIA", "STUDENT", "EVIDENCE"];
+export const lockedSections = ["PLAN", "MEDIA"];
+
+export function sectionList(sections?: WorkSection[]): WorkSection[] {
+  const seen = new Set<string>();
+  const list: WorkSection[] = [];
+  for (const section of sections || []) {
+    if (!section || !sectionKeys.includes(section.category) || seen.has(section.category))
+      continue;
+    seen.add(section.category);
+    list.push({
+      category: section.category,
+      title: String(section.title || "").slice(0, 120),
+      hidden: section.hidden === true && !lockedSections.includes(section.category),
+    });
+  }
+  for (const key of sectionKeys)
+    if (!seen.has(key)) list.push({ category: key, title: "", hidden: false });
+  return list;
+}
+
+export function moveSection(
+  sections: WorkSection[] | undefined,
+  category: string,
+  delta: number,
+) {
+  const list = sectionList(sections);
+  const from = list.findIndex((section) => section.category === category);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= list.length) return list;
+  [list[from], list[to]] = [list[to], list[from]];
+  return list;
+}
+
+// Moves an item past its neighbour in the same section; other sections keep their positions.
+export function moveAttachment(
+  attachments: Attachment[],
+  id: string,
+  delta: number,
+) {
+  const from = attachments.findIndex((item) => item.id === id);
+  if (from < 0) return attachments;
+  const peers = attachments
+    .map((item, index) => (item.category === attachments[from].category ? index : -1))
+    .filter((index) => index >= 0);
+  const to = peers[peers.indexOf(from) + delta];
+  if (to === undefined) return attachments;
+  const next = attachments.slice();
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}
+
+export function pageSections(
+  content: WorkContent,
+  includeHidden: boolean,
+  labels: Record<string, string>,
+) {
+  return sectionList(content.sections)
+    .filter((section) => includeHidden || !section.hidden)
+    .map((section) => ({
+      ...section,
+      label: section.title.trim() || labels[section.category] || section.category,
+      items: content.attachments.filter(
+        (item) => item.category === section.category,
+      ),
+    }))
+    .filter((section) => section.items.length > 0);
+}
 
 export const gradeLevels = Array.from(
   { length: 6 },

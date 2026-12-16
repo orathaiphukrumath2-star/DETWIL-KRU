@@ -1,5 +1,7 @@
 # กู้บัญชี DETWIL โดยไม่ใช้ OTP
 
+> **ยกเลิกแล้วตั้งแต่รุ่น 0.8.0** สมาชิกเข้าสู่ระบบด้วยบัญชี Google ไม่มีรหัสผ่านให้กู้ หน้า `/forgot-password` และ `/reset-password` ส่งต่อไป `/studio` ฟังก์ชัน `DETWIL_preparePasswordRecovery` และ `DETWIL_issueEditorPasswordReset` ถูกลบพร้อม `RecoveryService.gs` ถ้าสมาชิกเข้าไม่ได้ ดู[คู่มือเข้าสู่ระบบด้วย Google](google-sign-in-th.md) เอกสารด้านล่างเก็บไว้เป็นประวัติของรุ่น 0.5–0.7 เท่านั้น
+
 ## สมาชิก
 
 1. ที่หน้าเข้าสู่ระบบ เลือก **ลืมรหัสผ่าน** แล้วกรอกอีเมลที่สมัคร

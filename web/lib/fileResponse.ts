@@ -1,3 +1,17 @@
+export const allowedFileMimes = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+];
+
+// Browsers build Blobs from this value, so anything unexpected becomes an inert download.
+export function trustedFileMime(mime: string) {
+  return allowedFileMimes.includes(mime) ? mime : "application/octet-stream";
+}
+
 export function fileResponseHeaders(
   name: string,
   mime: string,

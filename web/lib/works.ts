@@ -27,7 +27,15 @@ export type Attachment = {
   url: string;
   fileId: string;
   isPublic: boolean;
+  note?: string;
+  // Set by the server from the FILES row; the browser never decides these.
+  mime?: string;
+  size?: number;
+  fileName?: string;
+  // Present only in the published snapshot, for files shared to Google's viewer.
+  viewerId?: string;
 };
+export type WorkSection = { category: string; title: string; hidden: boolean };
 export type WorkContent = {
   title: string;
   subject: string;
@@ -41,6 +49,7 @@ export type WorkContent = {
   schoolId: string;
   schoolName: string;
   attachments: Attachment[];
+  sections?: WorkSection[];
   themeCode?: string;
   colorCode?: string;
 };
@@ -68,7 +77,8 @@ export type Identity = {
   displayName: string;
   role: string;
   schoolId: string;
-  mustChangePassword: boolean;
+  // Present in the administrator member list only.
+  googleLinked?: boolean;
   accountStatus: string;
   activeRoleId: string;
   roles: MemberRole[];

@@ -1,5 +1,6 @@
-var DETWIL_WORK_ACTIONS = ['activateOwner', 'publicWorks', 'publicWork', 'session', 'workspace', 'logout', 'changePassword', 'myWorks', 'getWork', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'downloadFile', 'adminData', 'saveSchool', 'createUser'];
+var DETWIL_WORK_ACTIONS = ['googleLogin', 'publicWorks', 'publicWork', 'session', 'workspace', 'logout', 'myWorks', 'getWork', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'uploadStart', 'uploadChunk', 'filePreview', 'downloadFile', 'adminData', 'saveSchool', 'createUser'];
 var DETWIL_WORK_TYPES = ['lesson', 'media', 'obec', 'research'];
+var DETWIL_SECTION_KEYS = ['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'];
 
 function DETWIL_workError_(code, message) {
   var error = new Error(message);
@@ -56,59 +57,21 @@ function DETWIL_owner_() {
   return user;
 }
 
-// Editor-only bootstrap; its bearer link expires after 15 minutes and cannot reset an existing password.
+// Editor-only upgrade. The owner then signs in with the Google account of the owner's email.
 function DETWIL_prepareWorkSystem() {
   var owner = DETWIL_owner_();
   DETWIL_upgradeWorkSystem_();
-  if (DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', owner.UserID)) {
-    console.log('อัปเกรดตารางแล้ว เข้าสู่ระบบด้วยรหัสผ่านเดิมที่ https://detwil-kru.vercel.app/studio');
-    return;
-  }
-  var token = DETWIL_uuid() + DETWIL_uuid();
-  DETWIL_getScriptProperties_().setProperty('DETWIL_OWNER_ACTIVATION', JSON.stringify({ hash: DETWIL_workHash_(token), userId: owner.UserID, expires: Date.now() + 900000 }));
-  var url = 'https://detwil-kru.vercel.app/activate?token=' + encodeURIComponent(token);
-  console.log('ตั้งรหัสผ่านด้วยตัวเองภายใน 15 นาที: ' + url);
-  return { setupUrl: url };
+  console.log('อัปเกรดตารางแล้ว เข้าสู่ระบบที่ https://detwil-kru.vercel.app/studio ด้วยบัญชี Google ' + owner.Email);
 }
 
-function DETWIL_setupOwner_(token) {
-  if (!token) return DETWIL_owner_();
-  var record = JSON.parse(DETWIL_getScriptProperties_().getProperty('DETWIL_OWNER_ACTIVATION') || '{}');
-  if (record.expires < Date.now() || record.hash !== DETWIL_workHash_(token)) DETWIL_workError_('FORBIDDEN', 'ลิงก์เปิดใช้งานไม่ถูกต้องหรือหมดอายุ');
-  var user = DETWIL_findFirstByField('USERS', 'UserID', record.userId);
-  if (!user || user.PrimaryRole !== 'SUPER_ADMIN' || user.AccountStatus !== 'ACTIVE' || !DETWIL_bool(user.CanLogin)) DETWIL_workError_('FORBIDDEN', 'บัญชีนี้ไม่ใช่ผู้ดูแลที่เปิดใช้งาน');
-  return user;
-}
-
-function DETWIL_activateOwner_(password, displayName, token) {
-  if (!token) DETWIL_workError_('FORBIDDEN', 'ต้องใช้ลิงก์จาก Apps Script Editor ของผู้ดูแล');
-  var owner = DETWIL_setupOwner_(String(token || ''));
-  DETWIL_upgradeWorkSystem_();
-  DETWIL_checkNewPassword_(password);
-  if (DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', owner.UserID)) DETWIL_workError_('ALREADY_ACTIVE', 'บัญชีนี้มีรหัสผ่านแล้ว กรุณาเข้าสู่ระบบ');
-  var name = DETWIL_workText_(displayName, 150, true);
-  var salt = DETWIL_uuid() + DETWIL_uuid();
-  DETWIL_workWrite_('AUTH_CREDENTIALS', { CredentialID: DETWIL_uuid(), UserID: owner.UserID, Email: owner.Email, PasswordSalt: salt, PasswordHash: DETWIL_hashPassword_(password, salt, 'SHA256_ITERATED_V1'), PasswordAlgorithm: 'SHA256_ITERATED_V1', CredentialStatus: 'ACTIVE', MustChangePassword: 'FALSE', PasswordUpdatedAt: DETWIL_nowIso(), CreatedAt: DETWIL_nowIso(), CreatedBy: owner.UserID, IsDeleted: 'FALSE' });
-  owner.DisplayName = name; owner.PasswordLoginEnabled = 'TRUE';
-  DETWIL_workWrite_('USERS', owner, 'UserID');
-  DETWIL_getScriptProperties_().deleteProperty('DETWIL_OWNER_ACTIVATION');
-  return { ok: true };
-}
-
-function DETWIL_checkNewPassword_(password) {
-  if (typeof password !== 'string' || password.length < 12 || password.length > 128) DETWIL_workError_('VALIDATION', 'รหัสผ่านต้องมี 12–128 ตัวอักษร');
-}
-
-function DETWIL_sessionUser_(token, allowPasswordChange, allowNoRole) {
+function DETWIL_sessionUser_(token, _unused, allowNoRole) {
   if (!token || typeof token !== 'string' || token.length > 200) DETWIL_workError_('UNAUTHORIZED', 'กรุณาเข้าสู่ระบบ');
   var session = DETWIL_findFirstByField('AUTH_SESSIONS', 'TokenHash', DETWIL_workHash_(token));
-  if (!session || !isFinite(new Date(session.ExpiresAt).getTime()) || new Date(session.ExpiresAt).getTime() <= Date.now() || !DETWIL_isPasswordLoginEnabled()) DETWIL_workError_('UNAUTHORIZED', 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่');
+  if (!session || !isFinite(new Date(session.ExpiresAt).getTime()) || new Date(session.ExpiresAt).getTime() <= Date.now()) DETWIL_workError_('UNAUTHORIZED', 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่');
   var user = DETWIL_findFirstByField('USERS', 'UserID', session.UserID);
   if (!user || ['ACTIVE', 'PENDING'].indexOf(user.AccountStatus) < 0 || !DETWIL_bool(user.CanLogin) || (user.StartDate && new Date(user.StartDate).getTime() > Date.now()) || (user.EndDate && new Date(user.EndDate).getTime() < Date.now())) DETWIL_workError_('FORBIDDEN', 'บัญชีนี้ไม่สามารถเข้าใช้งานได้');
-  var credential = DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', user.UserID);
-  if (!credential || credential.CredentialStatus !== 'ACTIVE' || !DETWIL_bool(user.PasswordLoginEnabled)) DETWIL_workError_('UNAUTHORIZED', 'บัญชีนี้ไม่ได้เปิดใช้รหัสผ่าน');
-  user.mustChangePassword = DETWIL_bool(credential.MustChangePassword);
-  if (user.mustChangePassword && !allowPasswordChange) DETWIL_workError_('PASSWORD_CHANGE_REQUIRED', 'กรุณาเปลี่ยนรหัสผ่านชั่วคราวก่อนใช้งาน');
+  // Only sessions of members linked to Google remain valid; old password sessions end here.
+  if (!DETWIL_googleLinked_(DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', user.UserID))) DETWIL_workError_('UNAUTHORIZED', 'กรุณาเข้าสู่ระบบด้วยบัญชี Google อีกครั้ง');
   user = DETWIL_memberContext_(user, session);
   if (!allowNoRole && (user.AccountStatus !== 'ACTIVE' || !user._activeRoleId)) DETWIL_workError_('FORBIDDEN', 'กรุณารออนุมัติหรือเลือกบทบาทที่มีสิทธิ์ใช้งาน');
   return user;
@@ -118,37 +81,14 @@ function DETWIL_identity_(user) {
   return DETWIL_memberIdentity_(user);
 }
 
-function DETWIL_workLogin_(payload) {
-  if (String(payload.password || '').length > 128 || String(payload.email || '').length > 254 || !DETWIL_isPasswordLoginEnabled()) DETWIL_workError_('INVALID_CREDENTIALS', 'อีเมลหรือรหัสผ่านไม่ถูกต้อง หรือบัญชียังไม่พร้อมใช้งาน');
-  var user = DETWIL_findFirstByField('USERS', 'Email', DETWIL_normalizeEmail(payload.email));
-  var cred = user && DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', user.UserID);
-  if (!user || ['ACTIVE', 'PENDING'].indexOf(user.AccountStatus) < 0 || !DETWIL_bool(user.CanLogin) || !DETWIL_bool(user.PasswordLoginEnabled) || !cred || cred.CredentialStatus !== 'ACTIVE' || (cred.LockedUntil && new Date(cred.LockedUntil).getTime() > Date.now()) || (user.StartDate && new Date(user.StartDate).getTime() > Date.now()) || (user.EndDate && new Date(user.EndDate).getTime() < Date.now())) DETWIL_workError_('INVALID_CREDENTIALS', 'อีเมลหรือรหัสผ่านไม่ถูกต้อง หรือบัญชียังไม่พร้อมใช้งาน');
-  var passwordValue = cred.PasswordAlgorithm === 'SCRYPT_SHA256_V1' ? payload.passwordProof : payload.password;
-  if (cred.PasswordAlgorithm === 'SCRYPT_SHA256_V1' && (typeof passwordValue !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(passwordValue))) DETWIL_workError_('INVALID_CREDENTIALS', 'อีเมลหรือรหัสผ่านไม่ถูกต้อง');
-  if (!passwordValue || DETWIL_hashPassword_(passwordValue, cred.PasswordSalt, cred.PasswordAlgorithm) !== cred.PasswordHash) {
-    cred.FailedLoginCount = Number(cred.FailedLoginCount || 0) + 1;
-    cred.LastFailedLoginAt = DETWIL_nowIso();
-    if (cred.FailedLoginCount >= 5) cred.LockedUntil = new Date(Date.now() + 900000).toISOString();
-    DETWIL_workWrite_('AUTH_CREDENTIALS', cred, 'CredentialID');
-    DETWIL_workError_('INVALID_CREDENTIALS', 'อีเมลหรือรหัสผ่านไม่ถูกต้อง หรือบัญชียังไม่พร้อมใช้งาน');
-  }
-  cred.FailedLoginCount = 0; cred.LockedUntil = ''; cred.LastFailedLoginAt = '';
-  if (cred.PasswordAlgorithm === 'SHA256_ITERATED_V1' && typeof payload.passwordProof === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(payload.passwordProof)) {
-    cred.PasswordSalt = DETWIL_uuid() + DETWIL_uuid();
-    cred.PasswordAlgorithm = 'SCRYPT_SHA256_V1';
-    cred.PasswordHash = DETWIL_hashPassword_(payload.passwordProof, cred.PasswordSalt, cred.PasswordAlgorithm);
-    cred.PasswordUpdatedAt = DETWIL_nowIso();
-  }
-  DETWIL_workWrite_('AUTH_CREDENTIALS', cred, 'CredentialID');
-  user.LastLoginAt = DETWIL_nowIso(); user.LoginCount = Number(user.LoginCount || 0) + 1;
-  DETWIL_workWrite_('USERS', user, 'UserID');
+// Called only after the member's identity was verified; the caller holds the write lock.
+function DETWIL_startSession_(user, payload) {
   var sessionToken = DETWIL_uuid() + DETWIL_uuid();
   var maxAge = payload.remember === true ? 2592000 : 28800;
   var session = { SessionID: DETWIL_uuid(), TokenHash: DETWIL_workHash_(sessionToken), UserID: user.UserID, ExpiresAt: new Date(Date.now() + maxAge * 1000).toISOString(), CreatedAt: DETWIL_nowIso(), IsDeleted: 'FALSE', ActiveRoleID: '' };
   user = DETWIL_memberContext_(user, session);
   session.ActiveRoleID = user._activeRoleId;
   DETWIL_workWrite_('AUTH_SESSIONS', session);
-  user.mustChangePassword = DETWIL_bool(cred.MustChangePassword);
   return { token: sessionToken, user: DETWIL_identity_(user), maxAge: maxAge, workspace: payload.includeWorkspace === true ? DETWIL_workspace_(user, payload) : undefined };
 }
 
@@ -167,7 +107,7 @@ function DETWIL_workDetails_(work) {
 
 function DETWIL_workspace_(user, payload) {
   var data = { user: DETWIL_identity_(user) };
-  if (user.mustChangePassword || user.AccountStatus !== 'ACTIVE' || !user._activeRoleId) return data;
+  if (user.AccountStatus !== 'ACTIVE' || !user._activeRoleId) return data;
   data.works = DETWIL_myWorks_(user, {});
   if (payload.id) {
     try {
@@ -199,20 +139,26 @@ function DETWIL_cleanContent_(input, user, work) {
   var schoolId = work ? work.SchoolID : (DETWIL_areaRole_(user) ? value.schoolId : user.SchoolID);
   var school = DETWIL_findFirstByField('SCHOOLS', 'SchoolID', String(schoolId || ''));
   if (!school || school.Status !== 'ACTIVE') DETWIL_workError_('VALIDATION', 'กรุณาระบุสถานศึกษาที่เปิดใช้งาน');
-  var content = { title: DETWIL_workText_(value.title, 200, true), subject: DETWIL_workText_(value.subject, 100, true), gradeLevel: DETWIL_workText_(value.gradeLevel, 100, true), academicYear: DETWIL_workText_(value.academicYear, 4, true), workType: value.workType, description: DETWIL_workText_(value.description, 4000, true), objectives: DETWIL_workText_(value.objectives, 3000, false), results: DETWIL_workText_(value.results, 3000, false), authorName: user.DisplayName, schoolId: school.SchoolID, schoolName: school.SchoolName };
+  // The teacher types only the short identity fields; the page body is generated from the attached files.
+  var content = { title: DETWIL_workText_(value.title, 200, true), subject: DETWIL_workText_(value.subject, 100, true), gradeLevel: DETWIL_workText_(value.gradeLevel, 100, true), academicYear: DETWIL_workText_(value.academicYear, 4, true), workType: value.workType, description: DETWIL_workText_(value.description, 4000, false), objectives: DETWIL_workText_(value.objectives, 3000, false), results: DETWIL_workText_(value.results, 3000, false), authorName: user.DisplayName, schoolId: school.SchoolID, schoolName: school.SchoolName };
   content.gradeLevel = DETWIL_workGrade_(content.gradeLevel);
   content.themeCode = value.themeCode || 'classic';
   content.colorCode = value.colorCode || 'teal';
   if (['classic', 'bright', 'editorial'].indexOf(content.themeCode) < 0 || ['teal', 'blue', 'rose', 'green', 'amber'].indexOf(content.colorCode) < 0) DETWIL_workError_('VALIDATION', 'ธีมหรือสีที่เลือกไม่ถูกต้อง');
   if (!/^25\d{2}$/.test(content.academicYear) || DETWIL_WORK_TYPES.indexOf(content.workType) < 0) DETWIL_workError_('VALIDATION', 'ปีการศึกษาหรือประเภทผลงานไม่ถูกต้อง');
+  content.sections = DETWIL_cleanSections_(value.sections);
   if (!Array.isArray(value.attachments) || value.attachments.length > 20) DETWIL_workError_('VALIDATION', 'แนบหลักฐานได้ไม่เกิน 20 รายการ');
   content.attachments = value.attachments.map(function(item) {
-    if (['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'].indexOf(item.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหลักฐานไม่ถูกต้อง');
-    var attachment = { id: DETWIL_workText_(item.id || DETWIL_uuid(), 80, true), category: item.category, title: DETWIL_workText_(item.title, 200, true), isPublic: item.isPublic === true, url: '', fileId: '' };
+    if (!item || typeof item !== 'object' || DETWIL_SECTION_KEYS.indexOf(item.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหลักฐานไม่ถูกต้อง');
+    var attachment = { id: DETWIL_workText_(item.id || DETWIL_uuid(), 80, true), category: item.category, title: DETWIL_workText_(item.title, 200, true), note: DETWIL_workText_(item.note, 500, false), isPublic: item.isPublic === true, url: '', fileId: '' };
     if (item.fileId) {
-      var file = DETWIL_findFirstByField('FILES', 'FileRecordID', item.fileId);
-      if (!work || !file || file.ParentID !== work.WorkID || file.UploadedBy !== user.UserID) DETWIL_workError_('FORBIDDEN', 'ไฟล์แนบไม่ใช่ของผลงานนี้');
+      var file = DETWIL_findFirstByField('FILES', 'FileRecordID', String(item.fileId));
+      if (!work || !file || file.ParentType !== 'WORK' || file.ParentID !== work.WorkID || file.UploadedBy !== user.UserID) DETWIL_workError_('FORBIDDEN', 'ไฟล์แนบไม่ใช่ของผลงานนี้');
+      // File facts come from the FILES row, never from the browser.
       attachment.fileId = file.FileRecordID;
+      attachment.mime = String(file.MimeType || '');
+      attachment.size = Number(file.FileSize) || 0;
+      attachment.fileName = String(file.OriginalFileName || '');
     } else {
       attachment.url = DETWIL_workText_(item.url, 2000, true);
       if (!/^https:\/\/[^\s/@]+(?:[/:?#][^\s]*)?$/i.test(attachment.url) || /^https:\/\/[^/]*@/i.test(attachment.url)) DETWIL_workError_('VALIDATION', 'ลิงก์ต้องเป็น https:// และไม่มีชื่อผู้ใช้หรือรหัสผ่านใน URL');
@@ -221,6 +167,28 @@ function DETWIL_cleanContent_(input, user, work) {
   });
   if (JSON.stringify(content).length > 40000) DETWIL_workError_('VALIDATION', 'ข้อมูลยาวเกินขนาดที่เก็บในชีตได้');
   return content;
+}
+
+// Page outline: the order, heading text and visibility of the four file groups.
+function DETWIL_cleanSections_(input) {
+  var list = input == null ? [] : input;
+  if (!Array.isArray(list) || list.length > DETWIL_SECTION_KEYS.length) DETWIL_workError_('VALIDATION', 'หัวข้อในหน้าเว็บไม่ถูกต้อง');
+  var seen = {};
+  var sections = list.map(function(section) {
+    if (!section || DETWIL_SECTION_KEYS.indexOf(section.category) < 0 || seen[section.category]) DETWIL_workError_('VALIDATION', 'หัวข้อในหน้าเว็บไม่ถูกต้อง');
+    seen[section.category] = true;
+    var hidden = section.hidden === true;
+    if (hidden && ['PLAN', 'MEDIA'].indexOf(section.category) >= 0) DETWIL_workError_('VALIDATION', 'ซ่อนหัวข้อแผนการจัดการเรียนรู้หรือสื่อไม่ได้ เพราะต้องใช้ตรวจและเผยแพร่');
+    return { category: section.category, title: DETWIL_workText_(section.title, 120, false), hidden: hidden };
+  });
+  DETWIL_SECTION_KEYS.forEach(function(key) { if (!seen[key]) sections.push({ category: key, title: '', hidden: false }); });
+  return sections;
+}
+
+function DETWIL_hiddenSections_(content) {
+  var hidden = {};
+  (content.sections || []).forEach(function(section) { if (section.hidden === true) hidden[section.category] = true; });
+  return hidden;
 }
 
 function DETWIL_approvalIndex_(reviews) {
@@ -289,9 +257,13 @@ function DETWIL_workflow_(payload, user) {
     if (previous !== 'DISTRICT_APPROVED' || DETWIL_reviewStatus_(work, work.CurrentVersionID) !== 'DISTRICT_APPROVED') DETWIL_workError_('INVALID_STATE', 'ต้องผ่านการตรวจรับรองจากโรงเรียนและเขตในรุ่นนี้ก่อนเผยแพร่');
     if (!content.attachments.some(function(a) { return a.category === 'PLAN' && a.isPublic; }) || !content.attachments.some(function(a) { return a.category === 'MEDIA' && a.isPublic; })) DETWIL_workError_('VALIDATION', 'กรุณาอนุญาตเผยแพร่แผนการสอนและสื่ออย่างน้อยประเภทละ 1 รายการ');
     var publicContent = JSON.parse(work.ContentJson);
-    publicContent.attachments = publicContent.attachments.filter(function(a) { return a.isPublic; });
+    var hidden = DETWIL_hiddenSections_(publicContent);
+    publicContent.attachments = publicContent.attachments.filter(function(a) { return a.isPublic && !hidden[a.category]; });
+    publicContent = DETWIL_shareForPublication_(work, publicContent);
     work.IsPublic = 'TRUE'; work.PublishedVersionID = work.CurrentVersionID; work.PublishedJson = JSON.stringify(publicContent);
-  } else if (action === 'UNPUBLISH') { work.IsPublic = 'FALSE';
+  } else if (action === 'UNPUBLISH') {
+    DETWIL_revokePublication_(work.PublishedJson, null);
+    work.IsPublic = 'FALSE';
   } else if (action === 'SUBMIT_SCHOOL' && ['DRAFT', 'RETURNED', 'REJECTED'].indexOf(previous) >= 0) { work.ApprovalStatus = 'SCHOOL_PENDING';
   } else if (action === 'SUBMIT_DISTRICT' && previous === 'SCHOOL_APPROVED') { work.ApprovalStatus = 'DISTRICT_PENDING';
   } else if (action === 'WITHDRAW' && ['SCHOOL_PENDING', 'DISTRICT_PENDING'].indexOf(previous) >= 0) { work.ApprovalStatus = previous === 'DISTRICT_PENDING' ? 'SCHOOL_APPROVED' : 'DRAFT';
@@ -316,30 +288,26 @@ function DETWIL_attachFile_(payload, user) {
   var content = DETWIL_cleanContent_(payload.content, user, work);
   if (content.attachments.length >= 20 || ['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'].indexOf(payload.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหรือจำนวนหลักฐานไม่ถูกต้อง');
   var title = DETWIL_workText_(payload.title, 200, true);
+  var note = DETWIL_workText_(payload.note, 500, false);
   var uploaded = DETWIL_uploadFile_(payload, user);
-  content.attachments.push({ id: DETWIL_uuid(), category: payload.category, title: title, fileId: uploaded.fileId, url: '', isPublic: payload.isPublic === true });
+  content.attachments.push({ id: DETWIL_uuid(), category: payload.category, title: title, note: note, fileId: uploaded.fileId, url: '', isPublic: payload.isPublic === true });
   return DETWIL_saveWork_({ id: work.WorkID, versionId: work.CurrentVersionID, content: content, includeHistory: true }, user);
 }
 
+// Single-request path for files up to one chunk; larger files use uploadStart/uploadChunk.
 function DETWIL_uploadFile_(payload, user) {
   var work = DETWIL_workRow_(payload.id);
   DETWIL_requireOwner_(user, work);
   if (['SCHOOL_PENDING', 'DISTRICT_PENDING'].indexOf(work.ApprovalStatus) >= 0) DETWIL_workError_('INVALID_STATE', 'กรุณาถอนคำขอก่อนเพิ่มไฟล์');
   var name = DETWIL_workText_(payload.name, 180, true).replace(/[\\/\r\n]/g, '_');
   var mime = String(payload.mime || '');
-  var allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'];
-  if (allowed.indexOf(mime) < 0 || typeof payload.base64 !== 'string' || payload.base64.length > 2800000) DETWIL_workError_('VALIDATION', 'รองรับ PDF, รูปภาพ, DOCX, PPTX ขนาดไม่เกิน 2 MB');
+  if (DETWIL_FILE_MIMES.indexOf(mime) < 0 || typeof payload.base64 !== 'string' || payload.base64.length > 2800000) DETWIL_workError_('VALIDATION', 'รองรับ PDF, รูปภาพ, DOCX, PPTX ขนาดไม่เกิน 2 MB ต่อคำขอ');
   var bytes = Utilities.base64Decode(payload.base64);
-  if (!bytes.length || bytes.length > 2097152) DETWIL_workError_('VALIDATION', 'ขนาดไฟล์ต้องไม่เกิน 2 MB');
-  var root = DriveApp.getFolderById(DETWIL_getScriptProperties_().getProperty(DETWIL.PROPERTY_KEYS.ROOT_FOLDER_ID));
-  if (root.getSharingAccess() !== DriveApp.Access.PRIVATE) DETWIL_workError_('VALIDATION', 'โฟลเดอร์หลัก Drive ต้องไม่เปิดแชร์สาธารณะก่อนอัปโหลดไฟล์หลักฐาน');
-  var folders = root.getFoldersByName('WorkAttachments');
-  var folder = folders.hasNext() ? folders.next() : root.createFolder('WorkAttachments');
-  if (folder.getSharingAccess() !== DriveApp.Access.PRIVATE) DETWIL_workError_('VALIDATION', 'โฟลเดอร์ไฟล์แนบต้องไม่เปิดแชร์สาธารณะ');
+  if (!bytes.length || bytes.length > DETWIL_FILE_CHUNK_BYTES) DETWIL_workError_('VALIDATION', 'ขนาดไฟล์ต้องไม่เกิน 2 MB ต่อคำขอ');
+  var folder = DETWIL_attachmentFolder_();
   var file = folder.createFile(Utilities.newBlob(bytes, mime, DETWIL_uuid() + '-' + name));
   file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW);
-  var id = DETWIL_uuid();
-  DETWIL_workWrite_('FILES', { FileRecordID: id, ParentType: 'WORK', ParentID: work.WorkID, DriveFileID: file.getId(), DriveFolderID: folder.getId(), OriginalFileName: name, StoredFileName: file.getName(), MimeType: mime, FileSize: bytes.length, AccessLevel: 'PRIVATE', UploadStatus: 'COMPLETE', UploadedBy: user.UserID, UploadedAt: DETWIL_nowIso(), IsDeleted: 'FALSE' });
+  var id = DETWIL_fileRecord_('WORK', work.WorkID, user, { driveId: file.getId(), folderId: folder.getId(), name: name, storedName: file.getName(), mime: mime, size: bytes.length });
   return { fileId: id, name: name };
 }
 
@@ -351,22 +319,20 @@ function DETWIL_downloadFile_(payload, token) {
     if (!DETWIL_canReadWork_(user, work)) DETWIL_workError_('FORBIDDEN', 'ไม่มีสิทธิ์อ่านไฟล์นี้');
     content = JSON.parse(work.ContentJson);
   } else { content = DETWIL_publicProjection_(work).content; }
-  if (!content.attachments.some(function(a) { return a.fileId === payload.fileId; })) DETWIL_workError_('NOT_FOUND', 'ไม่พบไฟล์ในรุ่นผลงานนี้');
-  var record = DETWIL_findFirstByField('FILES', 'FileRecordID', payload.fileId);
-  if (!record || record.ParentID !== work.WorkID || record.ParentType !== 'WORK') DETWIL_workError_('NOT_FOUND', 'ไม่พบไฟล์แนบ');
-  var blob = DriveApp.getFileById(record.DriveFileID).getBlob();
-  if (blob.getBytes().length > 2097152) DETWIL_workError_('VALIDATION', 'ไฟล์เกินขนาดที่อนุญาต');
-  return { name: record.OriginalFileName, mime: record.MimeType, base64: Utilities.base64Encode(blob.getBytes()) };
+  if (!payload.fileId || !content.attachments.some(function(a) { return a.fileId === payload.fileId; })) DETWIL_workError_('NOT_FOUND', 'ไม่พบไฟล์ในรุ่นผลงานนี้');
+  var record = DETWIL_workFileRecord_(work, payload.fileId);
+  if (payload.variant === 'pdf') {
+    // PDF previews of private drafts exist only for signed-in owners and reviewers.
+    record = payload.preview === true ? DETWIL_previewRecord_(record.FileRecordID) : null;
+    if (!record) DETWIL_workError_('NOT_FOUND', 'ยังไม่มีตัวอย่าง PDF ของไฟล์นี้');
+  }
+  return DETWIL_readFileRange_(record, payload.offset);
 }
 
 function DETWIL_workApi_(action, payload, token) {
   var lock;
   try {
     payload = payload || {};
-    if (action === 'activateOwner') {
-      lock = LockService.getScriptLock(); lock.waitLock(30000);
-      return DETWIL_jsonSuccess(DETWIL_activateOwner_(payload.password, payload.displayName, payload.activationToken));
-    }
     if (action === 'publicWorks') {
       var approvals = DETWIL_approvalIndex_(DETWIL_readAll('WORKFLOW_LOG'));
       var works = DETWIL_readAll('WORKS').filter(function(w) { return !DETWIL_bool(w.IsDeleted) && DETWIL_bool(w.IsPublic) && w.PublishedJson && approvals[w.WorkID + ':' + w.PublishedVersionID] === 'DISTRICT_APPROVED'; });
@@ -380,15 +346,16 @@ function DETWIL_workApi_(action, payload, token) {
     }
     if (action === 'publicWork') return DETWIL_jsonSuccess(DETWIL_publicProjection_(DETWIL_workRow_(payload.id)));
     if (action === 'downloadFile') return DETWIL_jsonSuccess(DETWIL_downloadFile_(payload, token));
-    if (action === 'passwordLogin') {
+    if (action === 'googleLogin') {
       lock = LockService.getScriptLock(); lock.waitLock(30000);
-      return DETWIL_jsonSuccess(DETWIL_workLogin_(payload));
+      if (typeof DETWIL_refreshReads_ === 'function') DETWIL_refreshReads_();
+      return DETWIL_jsonSuccess(DETWIL_googleLogin_(payload));
     }
-    if (['changePassword', 'createUser', 'saveSchool', 'saveWork', 'workflow', 'uploadFile', 'attachFile'].indexOf(action) >= 0) {
+    if (['createUser', 'saveSchool', 'saveWork', 'workflow', 'uploadFile', 'attachFile'].indexOf(action) >= 0) {
       lock = LockService.getScriptLock(); lock.waitLock(30000);
       if (typeof DETWIL_refreshReads_ === 'function') DETWIL_refreshReads_();
     }
-    var limited = ['session', 'workspace', 'logout', 'changePassword'].indexOf(action) >= 0;
+    var limited = ['session', 'workspace', 'logout'].indexOf(action) >= 0;
     var user = DETWIL_sessionUser_(token, limited, limited);
     if (action === 'session') return DETWIL_jsonSuccess(DETWIL_identity_(user));
     if (action === 'workspace') return DETWIL_jsonSuccess(DETWIL_workspace_(user, payload));
@@ -396,18 +363,6 @@ function DETWIL_workApi_(action, payload, token) {
       var session = DETWIL_findFirstByField('AUTH_SESSIONS', 'TokenHash', DETWIL_workHash_(token));
       DETWIL_updateRecordById('AUTH_SESSIONS', 'SessionID', session.SessionID, { IsDeleted: 'TRUE' });
       return DETWIL_jsonSuccess({ loggedOut: true });
-    }
-    if (action === 'changePassword') {
-      var material = DETWIL_passwordMaterial_(payload);
-      if (DETWIL_normalizeEmail(payload.email) !== user.Email) DETWIL_workError_('VALIDATION', 'อีเมลบัญชีไม่ตรงกัน');
-      var cred = DETWIL_findFirstByField('AUTH_CREDENTIALS', 'UserID', user.UserID);
-      var current = cred.PasswordAlgorithm === 'SCRYPT_SHA256_V1' ? payload.currentProof : payload.currentPassword;
-      if (!current || DETWIL_hashPassword_(current, cred.PasswordSalt, cred.PasswordAlgorithm) !== cred.PasswordHash) DETWIL_workError_('INVALID_CREDENTIALS', 'รหัสผ่านเดิมไม่ถูกต้อง');
-      var salt = DETWIL_uuid() + DETWIL_uuid();
-      Object.assign(cred, { PasswordSalt: salt, PasswordAlgorithm: material.algorithm, PasswordHash: DETWIL_hashPassword_(material.value, salt, material.algorithm), MustChangePassword: 'FALSE', PasswordUpdatedAt: DETWIL_nowIso() });
-      DETWIL_workWrite_('AUTH_CREDENTIALS', cred, 'CredentialID');
-      DETWIL_readAll('AUTH_SESSIONS').filter(function(s) { return s.UserID === user.UserID; }).forEach(function(s) { s.IsDeleted = 'TRUE'; DETWIL_workWrite_('AUTH_SESSIONS', s, 'SessionID'); });
-      return DETWIL_jsonSuccess({ changed: true });
     }
     if (action === 'myWorks') {
       return DETWIL_jsonSuccess(DETWIL_myWorks_(user, payload));
@@ -421,18 +376,19 @@ function DETWIL_workApi_(action, payload, token) {
       if (user.PrimaryRole !== 'SUPER_ADMIN') DETWIL_workError_('FORBIDDEN', 'เฉพาะผู้ดูแลระบบ');
       var schools = DETWIL_readAll('SCHOOLS').filter(function(s) { return !DETWIL_bool(s.IsDeleted); });
       var grants = DETWIL_readAll('USER_ROLES');
-      return DETWIL_jsonSuccess({ schools: schools.map(function(s) { return { id: s.SchoolID, name: s.SchoolName, code: s.SchoolCode }; }), users: DETWIL_readAll('USERS').filter(function(u) { return !DETWIL_bool(u.IsDeleted); }).map(function(u) { return DETWIL_memberIdentity_(u, DETWIL_memberRoles_(u.UserID, grants, schools)); }) });
+      var linked = {};
+      DETWIL_readAll('AUTH_CREDENTIALS').forEach(function(c) { if (!DETWIL_bool(c.IsDeleted) && DETWIL_googleLinked_(c)) linked[c.UserID] = true; });
+      return DETWIL_jsonSuccess({ schools: schools.map(function(s) { return { id: s.SchoolID, name: s.SchoolName, code: s.SchoolCode }; }), users: DETWIL_readAll('USERS').filter(function(u) { return !DETWIL_bool(u.IsDeleted); }).map(function(u) { return DETWIL_memberIdentity_(u, DETWIL_memberRoles_(u.UserID, grants, schools), Boolean(linked[u.UserID])); }) });
     }
     if (action === 'createUser') {
       if (user.PrimaryRole !== 'SUPER_ADMIN') DETWIL_workError_('FORBIDDEN', 'เฉพาะผู้ดูแลระบบ');
-      var newMaterial = DETWIL_passwordMaterial_(payload);
       var email = DETWIL_normalizeEmail(payload.email);
       if (!DETWIL_validateEmail(email) || DETWIL_findFirstByField('USERS', 'Email', email)) DETWIL_workError_('VALIDATION', 'อีเมลไม่ถูกต้องหรือมีบัญชีนี้แล้ว');
       if (['TEACHER', 'SCHOOL_ADMIN', 'AREA_ADMIN', 'SUPERVISOR'].indexOf(payload.role) < 0) DETWIL_workError_('VALIDATION', 'บทบาทไม่ถูกต้อง');
       if (['TEACHER', 'SCHOOL_ADMIN'].indexOf(payload.role) >= 0 && !DETWIL_findFirstByField('SCHOOLS', 'SchoolID', payload.schoolId)) DETWIL_workError_('VALIDATION', 'กรุณาระบุโรงเรียน');
       var schoolScoped = ['TEACHER', 'SCHOOL_ADMIN'].indexOf(payload.role) >= 0;
-      var newUser = { UserID: DETWIL_uuid(), Email: email, DisplayName: DETWIL_workText_(payload.displayName, 150, true), PrimaryRole: payload.role, SchoolID: schoolScoped ? String(payload.schoolId || '') : '', CanLogin: 'TRUE', PasswordLoginEnabled: 'TRUE', AuthMode: 'PASSWORD', AccountStatus: 'ACTIVE', CreatedAt: DETWIL_nowIso(), CreatedBy: user.UserID, IsDeleted: 'FALSE' };
-      DETWIL_workWrite_('AUTH_CREDENTIALS', DETWIL_memberCredential_(newUser, newMaterial, true, user.UserID));
+      var newUser = { UserID: DETWIL_uuid(), Email: email, DisplayName: DETWIL_workText_(payload.displayName, 150, true), PrimaryRole: payload.role, SchoolID: schoolScoped ? String(payload.schoolId || '') : '', CanLogin: 'TRUE', PasswordLoginEnabled: 'FALSE', AuthMode: 'GOOGLE', AccountStatus: 'ACTIVE', CreatedAt: DETWIL_nowIso(), CreatedBy: user.UserID, IsDeleted: 'FALSE' };
+      // No credential yet: the first verified Google sign-in with this email links the account.
       DETWIL_workWrite_('USERS', newUser);
       DETWIL_workWrite_('USER_ROLES', { UserRoleID: DETWIL_uuid(), UserID: newUser.UserID, RoleCode: newUser.PrimaryRole, ScopeType: newUser.SchoolID ? 'SCHOOL' : 'GLOBAL', ScopeID: newUser.SchoolID || 'DETWIL', Status: 'ACTIVE', CreatedAt: DETWIL_nowIso(), CreatedBy: user.UserID, IsDeleted: 'FALSE' });
       return DETWIL_jsonSuccess(DETWIL_identity_(newUser));
@@ -449,6 +405,10 @@ function DETWIL_workApi_(action, payload, token) {
     if (action === 'workflow') return DETWIL_jsonSuccess(DETWIL_workflow_(payload, user));
     if (action === 'uploadFile') return DETWIL_jsonSuccess(DETWIL_uploadFile_(payload, user));
     if (action === 'attachFile') return DETWIL_jsonSuccess(DETWIL_attachFile_(payload, user));
+    // These take the write lock themselves, only around their short sheet writes.
+    if (action === 'uploadStart') return DETWIL_jsonSuccess(DETWIL_uploadStart_(payload, user));
+    if (action === 'uploadChunk') return DETWIL_jsonSuccess(DETWIL_uploadChunk_(payload, user, token));
+    if (action === 'filePreview') return DETWIL_jsonSuccess(DETWIL_filePreview_(payload, user, token));
     DETWIL_workError_('UNKNOWN_ACTION', 'ไม่พบคำสั่ง');
   } catch (err) {
     return DETWIL_jsonError(err.code || 'WORK_SYSTEM_NOT_READY', err.code ? err.message : 'ระบบผลงานยังไม่พร้อม กรุณาให้ผู้ดูแลรัน DETWIL_prepareWorkSystem ใน Apps Script');

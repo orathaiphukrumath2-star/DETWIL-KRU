@@ -27,16 +27,14 @@ function doPost(e) {
 
     if (action === 'setup') {
       result = DETWIL_jsonError('EDITOR_ONLY', 'กรุณารัน DETWIL_setupNewProject จาก Apps Script Editor เท่านั้น');
+    } else if ((result = DETWIL_gatewayError_(body.gateway))) {
+      // Only the DETWIL website server knows the gateway secret; nothing else is processed without it.
     } else if (action === 'health') {
       result = DETWIL_healthCheck();
-    } else if (action === 'passwordLogin') {
-      result = DETWIL_workApi_(action, payload, body.token);
     } else if (DETWIL_WORK_ACTIONS.indexOf(action) !== -1) {
       result = DETWIL_workApi_(action, payload, body.token);
     } else if (DETWIL_MEMBER_ACTIONS.indexOf(action) !== -1) {
       result = DETWIL_memberApi_(action, payload, body.token);
-    } else if (DETWIL_RECOVERY_ACTIONS.indexOf(action) !== -1) {
-      result = DETWIL_recoveryApi_(action, payload, body.token);
     } else {
       result = DETWIL_jsonError('UNKNOWN_ACTION', 'ไม่พบคำสั่งที่ร้องขอ', { action: action });
     }
@@ -64,7 +62,7 @@ function DETWIL_healthCheck() {
     version: DETWIL.VERSION,
     spreadsheetConnected: Boolean(spreadsheetId),
     rootFolderConnected: Boolean(rootFolderId),
-    passwordLoginEnabled: DETWIL_isPasswordLoginEnabled(),
+    gatewayConfigured: DETWIL_gatewaySecret_().length >= 32,
     schemaOk: schemaStatus.ok,
     schemaProblems: schemaStatus.problems
   });

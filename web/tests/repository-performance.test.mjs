@@ -4,20 +4,19 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createHash, randomUUID } from 'node:crypto';
 
+const gateway = 'test-gateway-secret-0123456789abcdef';
 function fixture() {
   const tables = new Map(); const counts = { opens: 0, headers: {}, data: {}, uploads: 0 }; let onWait = () => {};
   let locked = false;
   const context = vm.createContext({ console, Date, JSON, Object, String, Number, Array, Boolean, Error,
-    PropertiesService: { getScriptProperties: () => ({ getProperty: name => name === 'DETWIL_SPREADSHEET_ID' ? 'book' : 'root' }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: name => name === 'DETWIL_SPREADSHEET_ID' ? 'book' : name === 'DETWIL_GATEWAY_SECRET' ? gateway : 'root' }) },
     SpreadsheetApp: { openById: () => { counts.opens++; return { getSheetByName: name => tables.get(name) }; } },
     LockService: { getScriptLock: () => ({ waitLock() { assert.equal(locked, false, 'No nested locks'); locked = true; onWait(); }, releaseLock() { locked = false; } }) },
     Utilities: { getUuid: randomUUID, formatDate: () => new Date().toISOString(), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' }, computeDigest: (_algo, text) => createHash('sha256').update(text).digest(), base64Encode: bytes => Buffer.from(bytes).toString('base64'), base64Decode: value => Buffer.from(value, 'base64'), newBlob: (bytes, mime, name) => ({ bytes, mime, name }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) },
-    DETWIL_isPasswordLoginEnabled: () => true,
-    DETWIL_hashPassword_: (value, salt) => createHash('sha256').update(value + salt).digest('hex'),
     DETWIL_handleError: error => ({ ok: false, error: { code: error.code || 'TEST_ERROR', message: error.message } }),
   });
-  for (const file of ['Config.gs', 'Utils.gs', 'Repository.gs', 'WorkService.gs', 'MembershipService.gs', 'RecoveryService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   for (const [name, schema] of Object.entries(context.DETWIL.SHEET_SCHEMAS)) {
     const rows = [Array.from(schema)];
     tables.set(name, { rows, getLastRow: () => rows.length, getLastColumn: () => schema.length,
@@ -36,16 +35,15 @@ function fixture() {
     const index = sheet.rows.findIndex((row, index) => index > 0 && row[headers.indexOf(idField)] === id);
     const row = context.DETWIL_toRecord(headers, sheet.rows[index]); Object.assign(row, patch); sheet.rows[index] = context.DETWIL_toRow(headers, row);
   };
-  const proof = Buffer.alloc(32, 5).toString('base64');
-  const user = { UserID: 'teacher', Email: 'teacher@example.org', DisplayName: 'Teacher', PrimaryRole: 'TEACHER', SchoolID: 'school', AccountStatus: 'ACTIVE', CanLogin: 'TRUE', PasswordLoginEnabled: 'TRUE' };
+  const user = { UserID: 'teacher', Email: 'teacher@example.org', DisplayName: 'Teacher', PrimaryRole: 'TEACHER', SchoolID: 'school', AccountStatus: 'ACTIVE', CanLogin: 'TRUE' };
   add('SCHOOLS', { SchoolID: 'school', SchoolName: 'School', Status: 'ACTIVE' }); add('USERS', user);
   add('USER_ROLES', { UserRoleID: 'grant', UserID: 'teacher', RoleCode: 'TEACHER', ScopeType: 'SCHOOL', ScopeID: 'school', Status: 'ACTIVE' });
-  add('AUTH_CREDENTIALS', context.DETWIL_memberCredential_(user, { value: proof, algorithm: 'SCRYPT_SHA256_V1' }, false, user.UserID));
+  add('AUTH_CREDENTIALS', context.DETWIL_googleCredential_(user, 'google-teacher', null, user.UserID));
   const root = { getSharingAccess: () => 'PRIVATE', getFoldersByName: () => ({ hasNext: () => true, next: () => root }), getId: () => 'folder', createFile(blob) { counts.uploads++; return { getId: () => 'drive-file-' + counts.uploads, getName: () => blob.name, setSharing() {} }; } };
   context.DriveApp = { Access: { PRIVATE: 'PRIVATE' }, Permission: { VIEW: 'VIEW' }, getFolderById: () => root };
-  const api = (action, payload = {}, token) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify({ action, payload, token }) } }).text);
+  const api = (action, payload = {}, token) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify({ action, payload, token, gateway }) } }).text);
   const resetCounts = () => { counts.opens = 0; counts.headers = {}; counts.data = {}; };
-  const login = (extra = {}) => api('passwordLogin', { email: user.Email, passwordProof: proof, ...extra });
+  const login = (extra = {}) => api('googleLogin', { google: { sub: 'google-teacher', email: user.Email, emailVerified: true }, ...extra });
   const token = login().data.token; resetCounts();
   const content = { title: 'Teaching work', subject: 'Math', gradeLevel: 'M1', academicYear: '2569', workType: 'lesson', description: 'Learning activity', attachments: [], themeCode: 'bright', colorCode: 'rose' };
   return { context, tables, counts, add, update, user, api, login, token, content, resetCounts, onWait: callback => { onWait = callback; } };

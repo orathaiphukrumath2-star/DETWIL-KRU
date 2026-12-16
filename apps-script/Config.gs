@@ -1,6 +1,6 @@
 var DETWIL = DETWIL || {};
 
-DETWIL.VERSION = '0.6.0-faster-workspace-and-themes';
+DETWIL.VERSION = '0.8.0-google-sign-in';
 
 DETWIL.PROJECT = Object.freeze({
   systemName: 'DETWIL',
@@ -17,6 +17,7 @@ DETWIL.PROPERTY_KEYS = Object.freeze({
   WEB_APP_URL: 'DETWIL_WEB_APP_URL',
   VERCEL_BASE_URL: 'DETWIL_VERCEL_BASE_URL',
   GOOGLE_CLIENT_ID: 'DETWIL_GOOGLE_CLIENT_ID',
+  GATEWAY_SECRET: 'DETWIL_GATEWAY_SECRET',
   PASSWORD_LOGIN_ENABLED: 'DETWIL_PASSWORD_LOGIN_ENABLED',
   PASSWORD_PEPPER: 'DETWIL_PASSWORD_PEPPER',
   PASSWORD_ITERATIONS: 'DETWIL_PASSWORD_ITERATIONS',
@@ -112,7 +113,7 @@ DETWIL.DEFAULT_SETTINGS = Object.freeze([
   ['SYSTEM_NAME_EN', DETWIL.PROJECT.systemNameEn, 'TEXT', 'ชื่อระบบภาษาอังกฤษ', 'FALSE'],
   ['OWNER_AGENCY', DETWIL.PROJECT.ownerAgency, 'TEXT', 'หน่วยงานเจ้าของระบบ', 'FALSE'],
   ['SCHOOL_COUNT', String(DETWIL.PROJECT.schoolCount), 'NUMBER', 'จำนวนโรงเรียนในสังกัด', 'FALSE'],
-  ['PASSWORD_LOGIN_ENABLED', 'TRUE', 'BOOLEAN', 'เปิดใช้การเข้าสู่ระบบด้วยรหัสผ่านบนชีตแบบ hash/salt', 'FALSE'],
+  ['PASSWORD_LOGIN_ENABLED', 'FALSE', 'BOOLEAN', 'ปิดแล้ว: สมาชิกเข้าสู่ระบบด้วยบัญชี Google', 'FALSE'],
   ['MAX_UPLOAD_BYTES', '[โปรดเติมข้อมูลจริง: ขนาดไฟล์อัปโหลดสูงสุด]', 'TEXT', 'ขนาดไฟล์สูงสุดที่อนุญาต', 'FALSE'],
   ['ALLOWED_FILE_TYPES', '[โปรดเติมข้อมูลจริง: ประเภทไฟล์ที่อนุญาต]', 'TEXT', 'ชนิดไฟล์ที่อนุญาต', 'FALSE'],
   ['CURRENT_ACADEMIC_YEAR', '[โปรดเติมข้อมูลจริง: ปีการศึกษาเริ่มต้น]', 'TEXT', 'ปีการศึกษาปัจจุบัน', 'FALSE'],

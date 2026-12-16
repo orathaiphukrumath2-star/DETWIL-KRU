@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Plus,
   Save,
   Send,
@@ -40,14 +42,29 @@ import {
 import { MemberAdmin, MemberProfile } from "@/components/Membership";
 import { memberApi as api, MemberApiError } from "@/lib/workClient";
 import { WorkView } from "@/components/WorkView";
+import { FileDownloadButton } from "@/components/AttachmentViewer";
+import { GoogleSignInButton } from "@/components/GoogleSignIn";
 import {
   attachmentHref,
   gradeLevels,
+  lockedSections,
+  moveAttachment,
+  moveSection,
   normalizeGrade,
+  sectionList,
   updateWorkList,
   workColors,
   workThemes,
 } from "@/lib/presentation";
+import {
+  fileChunkBytes,
+  fileMimeOf,
+  fileToBase64,
+  formatBytes,
+  maxFileBytes,
+  officeMimes,
+  uploadLargeFile,
+} from "@/lib/fileClient";
 
 const blankContent = (): WorkContent => ({
   title: "",
@@ -62,6 +79,7 @@ const blankContent = (): WorkContent => ({
   schoolId: "",
   schoolName: "",
   attachments: [],
+  sections: sectionList(),
   themeCode: "classic",
   colorCode: "teal",
 });
@@ -73,6 +91,9 @@ export function Studio() {
   const [booting, setBooting] = useState(true);
   const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const [bootAttempt, setBootAttempt] = useState(0);
+  const [remember, setRemember] = useState(false);
+  const [signInAttempt, setSignInAttempt] = useState(0);
+  const [needsRegistration, setNeedsRegistration] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -92,6 +113,7 @@ export function Studio() {
   const [source, setSource] = useState("link");
   const [category, setCategory] = useState("PLAN");
   const [comment, setComment] = useState("");
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [admin, setAdmin] = useState<AdminData>({ schools: [], users: [] });
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewDialog = useRef<HTMLDialogElement>(null);
@@ -134,11 +156,7 @@ export function Studio() {
       setEditing(true);
       setDirty(false);
     }
-    if (
-      data.user.mustChangePassword ||
-      data.user.accountStatus !== "ACTIVE" ||
-      !data.user.activeRoleId
-    )
+    if (data.user.accountStatus !== "ACTIVE" || !data.user.activeRoleId)
       setTab("profile");
   }
 
@@ -215,6 +233,22 @@ export function Studio() {
     setContent((previous) => ({ ...previous, [key]: value }));
     setDirty(true);
   }
+  function updateSection(category: string, patch: { title?: string; hidden?: boolean }) {
+    change(
+      "sections",
+      sectionList(content.sections).map((section) =>
+        section.category === category ? { ...section, ...patch } : section,
+      ),
+    );
+  }
+  function updateAttachment(id: string, patch: Partial<Attachment>) {
+    change(
+      "attachments",
+      content.attachments.map((item) =>
+        item.id === id ? { ...item, ...patch } : item,
+      ),
+    );
+  }
   function leaveEditor() {
     if (
       dirty &&
@@ -237,39 +271,41 @@ export function Studio() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
+  async function signIn(credential: string) {
+    setNeedsRegistration(false);
     await perform(async () => {
-      const identity = await api<Identity & { workspace?: Workspace }>(
-        "passwordLogin",
-        {
-          email: data.get("email"),
-          password: data.get("password"),
-          remember: data.get("remember") === "on",
-          includeWorkspace: true,
-          id:
-            new URLSearchParams(window.location.search).get("id") || undefined,
-        },
-      );
-      form.reset();
-      setUser(identity);
-      if (identity.workspace) {
-        setTab("mine");
-        acceptWorkspace(identity.workspace);
-        return;
+      try {
+        const identity = await api<Identity & { workspace?: Workspace }>(
+          "googleLogin",
+          {
+            credential,
+            remember,
+            includeWorkspace: true,
+            id:
+              new URLSearchParams(window.location.search).get("id") ||
+              undefined,
+          },
+        );
+        setUser(identity);
+        if (identity.workspace) {
+          setTab("mine");
+          acceptWorkspace(identity.workspace);
+          return;
+        }
+        if (identity.accountStatus === "ACTIVE" && identity.activeRoleId) {
+          setTab("mine");
+          await loadList();
+          const id = new URLSearchParams(window.location.search).get("id");
+          if (id) await openWork(id);
+        } else setTab("profile");
+      } catch (error) {
+        setNeedsRegistration(
+          error instanceof MemberApiError && error.code === "ACCOUNT_NOT_FOUND",
+        );
+        // A new attempt gets a new nonce, so the button works again after any failure.
+        setSignInAttempt((attempt) => attempt + 1);
+        throw error;
       }
-      if (
-        !identity.mustChangePassword &&
-        identity.accountStatus === "ACTIVE" &&
-        identity.activeRoleId
-      ) {
-        setTab("mine");
-        await loadList();
-        const id = new URLSearchParams(window.location.search).get("id");
-        if (id) await openWork(id);
-      } else setTab("profile");
     });
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -312,7 +348,8 @@ export function Studio() {
       const item: Attachment = {
         id: crypto.randomUUID(),
         category,
-        title: String(data.get("title") || ""),
+        title: String(data.get("title") || "").trim(),
+        note: String(data.get("note") || "").trim(),
         url: "",
         fileId: "",
         isPublic: data.get("isPublic") === "on",
@@ -324,34 +361,62 @@ export function Studio() {
         if (workForm && !workForm.reportValidity())
           throw new Error("กรุณากรอกข้อมูลชุดผลงานให้ครบก่อนอัปโหลด");
         const file = data.get("file");
-        if (!(file instanceof File) || !file.size || file.size > 2097152)
+        if (!(file instanceof File) || !file.size || file.size > maxFileBytes)
           throw new Error(
-            "กรุณาเลือกไฟล์ขนาดไม่เกิน 2 MB หรือใช้ลิงก์ Google Drive แทน",
+            "กรุณาเลือกไฟล์ขนาดไม่เกิน 20 MB หรือใช้ลิงก์ Google Drive แทน",
           );
+        const mime = fileMimeOf(file.name, file.type);
+        if (!mime)
+          throw new Error("รองรับไฟล์ PDF, PNG, JPG, WEBP, DOCX และ PPTX");
         if (!selected) throw new Error("กรุณาบันทึกฉบับร่างก่อนเพิ่มไฟล์");
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(",")[1]);
-          reader.onerror = () => reject(new Error("อ่านไฟล์ไม่สำเร็จ"));
-          reader.readAsDataURL(file);
-        });
-        const saved = await api<Work>("attachFile", {
-          id: selected.id,
-          name: file.name,
-          mime: file.type,
-          base64,
-          versionId: selected.versionId,
-          content,
-          category,
-          title: item.title,
-          isPublic: item.isPublic,
-        });
+        // The page shows the file name when the teacher leaves the title empty.
+        const title = item.title || file.name.replace(/\.[^.]+$/, "").slice(0, 200);
+        setUploadProgress(0);
+        let saved: Work;
+        try {
+          saved =
+            file.size <= fileChunkBytes
+              ? await api<Work>("attachFile", {
+                  id: selected.id,
+                  name: file.name,
+                  mime,
+                  base64: await fileToBase64(file),
+                  versionId: selected.versionId,
+                  content,
+                  category,
+                  title,
+                  note: item.note,
+                  isPublic: item.isPublic,
+                })
+              : await uploadLargeFile(
+                  {
+                    work: selected,
+                    content,
+                    file,
+                    mime,
+                    category,
+                    title,
+                    note: item.note || "",
+                    isPublic: item.isPublic,
+                  },
+                  setUploadProgress,
+                );
+        } finally {
+          setUploadProgress(null);
+        }
         acceptWork(saved);
         form.reset();
         setAttachmentOpen(false);
         setNotice("อัปโหลดไฟล์และบันทึกชุดผลงานแล้ว");
+        // Start the reviewer PDF for Word/PowerPoint now, so the preview is ready sooner.
+        const added = saved.content.attachments[saved.content.attachments.length - 1];
+        if (added?.fileId && officeMimes.includes(added.mime || ""))
+          void api("filePreview", { id: saved.id, fileId: added.fileId }).catch(
+            () => undefined,
+          );
         return;
       } else {
+        if (!item.title) throw new Error("กรุณาตั้งชื่อรายการที่แสดงในหน้าเว็บ");
         const url = new URL(String(data.get("url") || ""));
         if (url.protocol !== "https:" || url.username || url.password)
           throw new Error("กรุณาใช้ลิงก์ https:// ที่ไม่มีรหัสผ่านใน URL");
@@ -409,7 +474,7 @@ export function Studio() {
                 <select
                   aria-label="สลับบทบาท"
                   value={user.activeRoleId || ""}
-                  disabled={busy || user.mustChangePassword}
+                  disabled={busy}
                   onChange={(event) => {
                     const roleId = event.target.value;
                     if (!leaveEditor()) return;
@@ -494,9 +559,6 @@ export function Studio() {
             >
               <RotateCcw size={17} /> ตรวจสอบอีกครั้ง
             </button>
-            <Link href="/forgot-password" className="text-link">
-              ลืมรหัสผ่าน
-            </Link>
           </section>
         ) : !user ? (
           <div className="login-layout">
@@ -521,109 +583,44 @@ export function Studio() {
                 <span>เขตพื้นที่</span>
               </div>
             </section>
-            <form className="login-form" onSubmit={signIn}>
-              <LockKeyhole size={25} />
-              <h2>เข้าสู่ระบบ</h2>
-              <label>
-                อีเมล
-                <input
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  required
-                  maxLength={254}
-                />
-              </label>
-              <label>
-                รหัสผ่าน
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  maxLength={128}
-                />
-              </label>
+            <section className="login-form" aria-labelledby="login-title">
+              <span className="login-badge">
+                <LockKeyhole size={24} />
+              </span>
+              <h2 id="login-title">เข้าสู่ระบบ</h2>
+              <p className="muted">
+                ใช้บัญชี Google ของอีเมลที่สมัครสมาชิกไว้ ไม่ต้องจำรหัสผ่าน
+              </p>
+              <GoogleSignInButton
+                onCredential={(credential) => void signIn(credential)}
+                attempt={signInAttempt}
+                disabled={busy}
+              />
+              {busy && (
+                <span className="muted google-signin-status">
+                  <LoaderCircle className="spin" size={16} />
+                  กำลังเข้าสู่ระบบ
+                </span>
+              )}
               <label className="checkbox-label">
-                <input type="checkbox" name="remember" />
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />
                 จำการเข้าสู่ระบบ 30 วัน (อุปกรณ์ส่วนตัว)
               </label>
-              <button className="primary-button" disabled={busy}>
-                {busy ? (
-                  <LoaderCircle className="spin" size={18} />
-                ) : (
-                  <ArrowLeft size={18} />
-                )}
-                เข้าสู่ระบบ
-              </button>
+              {needsRegistration && (
+                <p className="studio-notice">
+                  ยังไม่มีสมาชิกที่ใช้บัญชี Google นี้ กรุณาสมัครสมาชิกก่อน
+                </p>
+              )}
               <Link href="/register" className="secondary-button">
                 <UsersRound size={17} />
-                สมัครสมาชิก
+                สมัครสมาชิกด้วยบัญชี Google
               </Link>
-              <Link className="text-link" href="/forgot-password">
-                ลืมรหัสผ่าน
-              </Link>
-            </form>
+            </section>
           </div>
-        ) : user.mustChangePassword ? (
-          <form
-            className="login-form password-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const values = new FormData(form);
-              void perform(async () => {
-                if (values.get("password") !== values.get("confirm"))
-                  throw new Error("รหัสผ่านใหม่ไม่ตรงกัน");
-                await api("changePassword", {
-                  email: user.email,
-                  currentPassword: values.get("current"),
-                  password: values.get("password"),
-                });
-                form.reset();
-                setUser(null);
-                setNotice("เปลี่ยนรหัสผ่านแล้ว กรุณาเข้าสู่ระบบใหม่");
-              });
-            }}
-          >
-            <h1>ตั้งรหัสผ่านของคุณ</h1>
-            <label>
-              รหัสผ่านชั่วคราว
-              <input
-                name="current"
-                type="password"
-                autoComplete="current-password"
-                required
-                maxLength={128}
-              />
-            </label>
-            <label>
-              รหัสผ่านใหม่ (12–128 ตัวอักษร)
-              <input
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                required
-                minLength={12}
-                maxLength={128}
-              />
-            </label>
-            <label>
-              ยืนยันรหัสผ่าน
-              <input
-                name="confirm"
-                type="password"
-                autoComplete="new-password"
-                required
-                minLength={12}
-                maxLength={128}
-              />
-            </label>
-            <button className="primary-button" disabled={busy}>
-              <Save size={17} />
-              บันทึกรหัสผ่าน
-            </button>
-          </form>
         ) : user.accountStatus !== "ACTIVE" || !user.activeRoleId ? (
           <>
             <div className="studio-heading">
@@ -637,15 +634,7 @@ export function Studio() {
               เลือกบทบาทครูและสถานศึกษาเพื่อเริ่มจัดทำผลงาน
               สิทธิ์ผู้ตรวจรอยืนยันแยกต่างหาก
             </div>
-            <MemberProfile
-              user={user}
-              onUser={setUser}
-              onError={setError}
-              onPasswordChanged={() => {
-                setUser(null);
-                setNotice("เปลี่ยนรหัสผ่านแล้ว กรุณาเข้าสู่ระบบใหม่");
-              }}
-            />
+            <MemberProfile user={user} onUser={setUser} onError={setError} />
           </>
         ) : (
           <>
@@ -756,10 +745,6 @@ export function Studio() {
                     user={user}
                     onUser={setUser}
                     onError={setError}
-                    onPasswordChanged={() => {
-                      setUser(null);
-                      setNotice("เปลี่ยนรหัสผ่านแล้ว กรุณาเข้าสู่ระบบใหม่");
-                    }}
                   />
                 ) : (
                   <>
@@ -992,184 +977,291 @@ export function Studio() {
                               ))}
                             </select>
                           </label>
-                          <label>
-                            ภาพรวมการจัดการเรียนรู้
-                            <textarea
-                              rows={4}
-                              required
-                              maxLength={4000}
-                              value={content.description}
-                              onChange={(e) =>
-                                change("description", e.target.value)
-                              }
-                            />
-                          </label>
-                          <label>
-                            วัตถุประสงค์การเรียนรู้
-                            <textarea
-                              rows={3}
-                              maxLength={3000}
-                              value={content.objectives}
-                              onChange={(e) =>
-                                change("objectives", e.target.value)
-                              }
-                            />
-                          </label>
+                          <details className="optional-texts">
+                            <summary>
+                              ข้อความประกอบเพิ่มเติม (ไม่บังคับ)
+                              {(content.description ||
+                                content.objectives ||
+                                content.results) && (
+                                <span className="muted"> · มีข้อความแล้ว</span>
+                              )}
+                            </summary>
+                            <p className="muted">
+                              หน้าเว็บสร้างจากไฟล์ที่แนบในส่วน 02 อยู่แล้ว
+                              กรอกส่วนนี้เมื่อต้องการคำอธิบายเพิ่ม
+                            </p>
+                            <label>
+                              ภาพรวมการจัดการเรียนรู้
+                              <textarea
+                                rows={3}
+                                maxLength={4000}
+                                value={content.description}
+                                onChange={(e) =>
+                                  change("description", e.target.value)
+                                }
+                              />
+                            </label>
+                            <label>
+                              วัตถุประสงค์การเรียนรู้
+                              <textarea
+                                rows={3}
+                                maxLength={3000}
+                                value={content.objectives}
+                                onChange={(e) =>
+                                  change("objectives", e.target.value)
+                                }
+                              />
+                            </label>
+                            <label>
+                              ผลที่เกิดกับผู้เรียน / บันทึกหลังสอน
+                              <textarea
+                                rows={3}
+                                maxLength={3000}
+                                value={content.results}
+                                onChange={(e) =>
+                                  change("results", e.target.value)
+                                }
+                              />
+                            </label>
+                          </details>
                         </section>
                         <section className="editor-section">
                           <h2>
-                            <span className="section-number">02</span>แผน สื่อ
-                            และหลักฐาน
+                            <span className="section-number">02</span>
+                            ไฟล์และหัวข้อในหน้าเว็บ
                           </h2>
-                          {Object.entries(categoryLabels).map(
-                            ([key, label]) => (
-                              <div className="attachment-group" key={key}>
-                                <div className="attachment-heading">
-                                  <h3>
-                                    {label}
-                                    {["PLAN", "MEDIA"].includes(key) && (
-                                      <span className="required-mark">
-                                        จำเป็นก่อนส่งตรวจ
+                          <p className="muted">
+                            ระบบสร้างหน้าเว็บจากไฟล์ที่แนบ (PDF, รูปภาพ, DOCX,
+                            PPTX ไม่เกิน 20 MB) เรียงตามหัวข้อด้านล่าง
+                            เปลี่ยนชื่อหัวข้อ เลื่อนลำดับ หรือซ่อนหัวข้อได้
+                            แล้วกด “ดูตัวอย่างหน้าเว็บ”
+                          </p>
+                          {sectionList(content.sections).map(
+                            (section, sectionIndex, sections) => {
+                              const items = content.attachments.filter(
+                                (a) => a.category === section.category,
+                              );
+                              const label = categoryLabels[section.category];
+                              return (
+                                <div
+                                  className={`attachment-group${section.hidden ? " is-hidden" : ""}`}
+                                  key={section.category}
+                                >
+                                  <div className="attachment-heading">
+                                    <label className="section-title-editor">
+                                      <span className="section-number">
+                                        {String(sectionIndex + 1).padStart(2, "0")}
                                       </span>
-                                    )}
-                                  </h3>
-                                  {!readonly && (
-                                    <button
-                                      type="button"
-                                      className="secondary-button"
-                                      disabled={
-                                        content.attachments.length >= 20
-                                      }
-                                      onClick={() => {
-                                        setCategory(key);
-                                        setSource("link");
-                                        setAttachmentOpen(true);
-                                      }}
-                                    >
-                                      <Plus size={16} /> เพิ่มไฟล์ / ลิงก์
-                                    </button>
-                                  )}
-                                </div>
-                                {content.attachments
-                                  .filter((a) => a.category === key)
-                                  .map((item) => (
-                                    <div
-                                      className="attachment-row"
-                                      key={item.id}
-                                    >
-                                      <Paperclip size={17} />
-                                      <div>
-                                        <strong>{item.title}</strong>
-                                        <span>
-                                          {item.fileId ? "ไฟล์แนบ" : item.url}
+                                      <input
+                                        aria-label={`ชื่อหัวข้อ ${label}`}
+                                        value={section.title}
+                                        placeholder={label}
+                                        maxLength={120}
+                                        onChange={(e) =>
+                                          updateSection(section.category, {
+                                            title: e.target.value,
+                                          })
+                                        }
+                                      />
+                                    </label>
+                                    <div className="section-tools">
+                                      <button
+                                        type="button"
+                                        className="icon-button"
+                                        aria-label={`เลื่อนหัวข้อ ${label} ขึ้น`}
+                                        title="เลื่อนหัวข้อขึ้น"
+                                        disabled={sectionIndex === 0}
+                                        onClick={() =>
+                                          change(
+                                            "sections",
+                                            moveSection(content.sections, section.category, -1),
+                                          )
+                                        }
+                                      >
+                                        <ArrowUp size={16} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="icon-button"
+                                        aria-label={`เลื่อนหัวข้อ ${label} ลง`}
+                                        title="เลื่อนหัวข้อลง"
+                                        disabled={sectionIndex === sections.length - 1}
+                                        onClick={() =>
+                                          change(
+                                            "sections",
+                                            moveSection(content.sections, section.category, 1),
+                                          )
+                                        }
+                                      >
+                                        <ArrowDown size={16} />
+                                      </button>
+                                      {lockedSections.includes(section.category) ? (
+                                        <span className="required-mark">
+                                          จำเป็นก่อนส่งตรวจ
                                         </span>
-                                      </div>
-                                      {attachmentHref(
-                                        selected?.id || "",
-                                        item,
-                                        true,
-                                      ) && (
-                                        <a
-                                          className="resource-open"
-                                          href={attachmentHref(
-                                            selected?.id || "",
-                                            item,
-                                            true,
-                                          )}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          title={`เปิด ${item.title}`}
-                                        >
-                                          <ExternalLink size={17} />
-                                          <span>
-                                            {item.fileId
-                                              ? "เปิดไฟล์"
-                                              : "เปิดเนื้อหา"}
-                                          </span>
-                                        </a>
+                                      ) : (
+                                        <label className="checkbox-label">
+                                          <input
+                                            type="checkbox"
+                                            checked={section.hidden}
+                                            onChange={(e) =>
+                                              updateSection(section.category, {
+                                                hidden: e.target.checked,
+                                              })
+                                            }
+                                          />
+                                          ซ่อนในหน้าเผยแพร่
+                                        </label>
                                       )}
-                                      <label className="checkbox-label">
-                                        <input
-                                          type="checkbox"
-                                          checked={item.isPublic}
-                                          onChange={(e) =>
-                                            change(
-                                              "attachments",
-                                              content.attachments.map((a) =>
-                                                a.id === item.id
-                                                  ? {
-                                                      ...a,
-                                                      isPublic:
-                                                        e.target.checked,
-                                                    }
-                                                  : a,
-                                              ),
-                                            )
-                                          }
-                                        />
-                                        เผยแพร่
-                                      </label>
                                       {!readonly && (
                                         <button
                                           type="button"
-                                          className="icon-button"
-                                          aria-label={`ลบ ${item.title}`}
-                                          title="ลบหลักฐาน"
-                                          onClick={() =>
-                                            change(
-                                              "attachments",
-                                              content.attachments.filter(
-                                                (a) => a.id !== item.id,
-                                              ),
-                                            )
-                                          }
+                                          className="secondary-button"
+                                          disabled={content.attachments.length >= 20}
+                                          onClick={() => {
+                                            setCategory(section.category);
+                                            setSource(selected ? "file" : "link");
+                                            setAttachmentOpen(true);
+                                          }}
                                         >
-                                          <Trash2 size={16} />
+                                          <Plus size={16} /> เพิ่มไฟล์ / ลิงก์
                                         </button>
                                       )}
                                     </div>
+                                  </div>
+                                  {items.map((item, itemIndex) => (
+                                    <div
+                                      className="attachment-row attachment-row--editable"
+                                      key={item.id}
+                                    >
+                                      <Paperclip size={17} />
+                                      <div className="attachment-fields">
+                                        <input
+                                          aria-label="ชื่อรายการที่แสดงในหน้าเว็บ"
+                                          value={item.title}
+                                          required
+                                          maxLength={200}
+                                          onChange={(e) =>
+                                            updateAttachment(item.id, {
+                                              title: e.target.value,
+                                            })
+                                          }
+                                        />
+                                        <textarea
+                                          aria-label={`คำอธิบายใต้ ${item.title}`}
+                                          rows={2}
+                                          maxLength={500}
+                                          placeholder="คำอธิบายสั้น ๆ ใต้ไฟล์ (ไม่บังคับ)"
+                                          value={item.note || ""}
+                                          onChange={(e) =>
+                                            updateAttachment(item.id, {
+                                              note: e.target.value,
+                                            })
+                                          }
+                                        />
+                                        <span>
+                                          {item.fileId
+                                            ? [item.fileName, formatBytes(item.size)]
+                                                .filter(Boolean)
+                                                .join(" · ") || "ไฟล์แนบ"
+                                            : item.url}
+                                        </span>
+                                      </div>
+                                      <div className="attachment-row-tools">
+                                        <button
+                                          type="button"
+                                          className="icon-button"
+                                          aria-label={`เลื่อน ${item.title} ขึ้น`}
+                                          title="เลื่อนขึ้น"
+                                          disabled={itemIndex === 0}
+                                          onClick={() =>
+                                            change(
+                                              "attachments",
+                                              moveAttachment(content.attachments, item.id, -1),
+                                            )
+                                          }
+                                        >
+                                          <ArrowUp size={15} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="icon-button"
+                                          aria-label={`เลื่อน ${item.title} ลง`}
+                                          title="เลื่อนลง"
+                                          disabled={itemIndex === items.length - 1}
+                                          onClick={() =>
+                                            change(
+                                              "attachments",
+                                              moveAttachment(content.attachments, item.id, 1),
+                                            )
+                                          }
+                                        >
+                                          <ArrowDown size={15} />
+                                        </button>
+                                        {item.fileId ? (
+                                          <FileDownloadButton
+                                            workId={selected?.id || ""}
+                                            item={item}
+                                            preview
+                                          />
+                                        ) : (
+                                          attachmentHref("", item) && (
+                                            <a
+                                              className="resource-open"
+                                              href={attachmentHref("", item)}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              title={`เปิด ${item.title}`}
+                                            >
+                                              <ExternalLink size={17} />
+                                              <span>เปิดเนื้อหา</span>
+                                            </a>
+                                          )
+                                        )}
+                                        <label className="checkbox-label">
+                                          <input
+                                            type="checkbox"
+                                            checked={item.isPublic}
+                                            onChange={(e) =>
+                                              updateAttachment(item.id, {
+                                                isPublic: e.target.checked,
+                                              })
+                                            }
+                                          />
+                                          เผยแพร่
+                                        </label>
+                                        {!readonly && (
+                                          <button
+                                            type="button"
+                                            className="icon-button"
+                                            aria-label={`ลบ ${item.title}`}
+                                            title="ลบรายการ"
+                                            onClick={() =>
+                                              change(
+                                                "attachments",
+                                                content.attachments.filter(
+                                                  (a) => a.id !== item.id,
+                                                ),
+                                              )
+                                            }
+                                          >
+                                            <Trash2 size={16} />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
                                   ))}
-                                {!content.attachments.some(
-                                  (a) => a.category === key,
-                                ) && <p className="muted">ยังไม่มีหลักฐาน</p>}
-                              </div>
-                            ),
-                          )}
-                          {!readonly && (
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              disabled={content.attachments.length >= 20}
-                              onClick={() => {
-                                setAttachmentOpen(!attachmentOpen);
-                                setSource("link");
-                              }}
-                            >
-                              <Plus size={17} />
-                              เพิ่มลิงก์หรือไฟล์
-                            </button>
+                                  {!items.length && (
+                                    <p className="muted">ยังไม่มีไฟล์ในหัวข้อนี้</p>
+                                  )}
+                                </div>
+                              );
+                            },
                           )}
                         </section>
                         <section className="editor-section">
                           <h2>
                             <span className="section-number">03</span>
-                            ผลการจัดการเรียนรู้
-                          </h2>
-                          <label>
-                            ผลที่เกิดกับผู้เรียน / บันทึกหลังสอน
-                            <textarea
-                              rows={5}
-                              maxLength={3000}
-                              value={content.results}
-                              onChange={(e) =>
-                                change("results", e.target.value)
-                              }
-                            />
-                          </label>
-                        </section>
-                        <section className="editor-section">
-                          <h2>
-                            <span className="section-number">04</span>
                             <Palette size={20} /> รูปแบบนำเสนอผลงาน
                           </h2>
                           <label>
@@ -1251,8 +1343,15 @@ export function Studio() {
                             </select>
                           </label>
                           <label>
-                            ชื่อหลักฐาน
-                            <input name="title" required maxLength={200} />
+                            ชื่อรายการที่แสดงในหน้าเว็บ
+                            <input
+                              name="title"
+                              required={source === "link"}
+                              maxLength={200}
+                              placeholder={
+                                source === "file" ? "เว้นว่างเพื่อใช้ชื่อไฟล์" : ""
+                              }
+                            />
                           </label>
                         </div>
                         <div className="segmented-control">
@@ -1275,7 +1374,7 @@ export function Studio() {
                               onChange={() => setSource("file")}
                               disabled={!selected}
                             />
-                            ไฟล์ (ไม่เกิน 2 MB)
+                            ไฟล์ (ไม่เกิน 20 MB)
                           </label>
                         </div>
                         {source === "link" ? (
@@ -1300,6 +1399,10 @@ export function Studio() {
                             />
                           </label>
                         )}
+                        <label>
+                          คำอธิบายใต้ไฟล์ (ไม่บังคับ)
+                          <textarea name="note" rows={2} maxLength={500} />
+                        </label>
                         <label className="checkbox-label">
                           <input
                             name="isPublic"
@@ -1311,6 +1414,15 @@ export function Studio() {
                           />
                           อนุญาตเผยแพร่หลักฐานนี้สาธารณะ
                         </label>
+                        {uploadProgress !== null && (
+                          <div className="upload-progress" role="status">
+                            <progress value={uploadProgress} max={1} />
+                            <span>
+                              กำลังอัปโหลด {Math.round(uploadProgress * 100)}%
+                              · กรุณาอย่าปิดหน้านี้
+                            </span>
+                          </div>
+                        )}
                         <button className="primary-button" disabled={busy}>
                           {busy ? (
                             <LoaderCircle className="spin" size={17} />
@@ -1369,7 +1481,7 @@ export function Studio() {
                       className="secondary-button"
                       onClick={() => setPreviewOpen(true)}
                     >
-                      <Eye size={17} /> ดูตัวอย่างรูปแบบ
+                      <Eye size={17} /> ดูตัวอย่างหน้าเว็บ
                     </button>
                     {selected && (
                       <>
@@ -1559,7 +1671,7 @@ export function Studio() {
           >
             <div className="preview-dialog-toolbar">
               <strong>
-                {dirty ? "ตัวอย่างที่ยังไม่บันทึก" : "ตัวอย่างรูปแบบผลงาน"}
+                {dirty ? "ตัวอย่างหน้าเว็บที่ยังไม่บันทึก" : "ตัวอย่างหน้าเว็บผลงาน"}
               </strong>
               <button
                 type="button"
@@ -1673,13 +1785,8 @@ function AdminPanel({
               email: values.get("email"),
               role,
               schoolId: values.get("schoolId"),
-              password: values.get("password"),
             }).then((ok) => {
-              if (ok) {
-                (
-                  form.elements.namedItem("password") as HTMLInputElement
-                ).value = "";
-              }
+              if (ok) form.reset();
             });
           }}
         >
@@ -1714,17 +1821,9 @@ function AdminPanel({
               ))}
             </select>
           </label>
-          <label>
-            รหัสผ่านชั่วคราว (12–128 ตัวอักษร)
-            <input
-              name="password"
-              type="password"
-              required
-              minLength={12}
-              maxLength={128}
-              autoComplete="new-password"
-            />
-          </label>
+          <p className="muted">
+            สมาชิกเข้าสู่ระบบด้วยบัญชี Google ของอีเมลนี้ ระบบผูกบัญชีให้ในครั้งแรก
+          </p>
           <button className="primary-button" disabled={busy}>
             <Plus size={17} />
             สร้างบัญชี
@@ -1735,6 +1834,9 @@ function AdminPanel({
             <div key={u.userId}>
               <strong>{u.displayName}</strong>
               <span>{u.email}</span>
+              <small className={u.googleLinked ? "google-linked" : "google-pending"}>
+                {u.googleLinked ? "ผูกบัญชี Google แล้ว" : "รอเข้าสู่ระบบครั้งแรก"}
+              </small>
               <small>
                 {(
                   {

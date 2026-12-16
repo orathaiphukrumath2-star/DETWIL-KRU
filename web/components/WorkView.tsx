@@ -1,18 +1,11 @@
-import {
-  BadgeCheck,
-  BookOpen,
-  ExternalLink,
-  FileText,
-  Image as ImageIcon,
-  School,
-  UserRound,
-  Download,
-  ShieldCheck,
-} from "lucide-react";
+import { BadgeCheck, EyeOff, ListOrdered, School, ShieldCheck, UserRound } from "lucide-react";
 import { approvalLabels, categoryLabels, type Work } from "@/lib/works";
 import type { CSSProperties } from "react";
-import { attachmentHref, presentation } from "@/lib/presentation";
+import { pageSections, presentation } from "@/lib/presentation";
+import { AttachmentViewer } from "@/components/AttachmentViewer";
 
+// The work website is generated from the attached files: one section per file group,
+// in the teacher's chosen order, with an automatic table of contents.
 export function WorkView({
   work,
   preview = false,
@@ -22,6 +15,7 @@ export function WorkView({
 }) {
   const c = work.content;
   const style = presentation(c.themeCode, c.colorCode);
+  const sections = pageSections(c, preview, categoryLabels);
   return (
     <article
       className={`work-document theme-${style.theme.code}`}
@@ -66,74 +60,72 @@ export function WorkView({
       {preview && (
         <div className="preview-banner">
           <ShieldCheck size={18} />
-          ฉบับสำหรับผู้จัดทำและผู้ตรวจ · รวมหลักฐานที่ไม่เผยแพร่สาธารณะ
+          ฉบับสำหรับผู้จัดทำและผู้ตรวจ · รวมไฟล์และหัวข้อที่ไม่เผยแพร่สาธารณะ
         </div>
       )}
+      {sections.length > 1 && (
+        <nav className="work-toc" aria-label="สารบัญ">
+          <strong>
+            <ListOrdered size={17} /> สารบัญ
+          </strong>
+          <ol>
+            {sections.map((section) => (
+              <li key={section.category}>
+                <a href={`#section-${section.category}`}>{section.label}</a>
+                <span>{section.items.length} รายการ</span>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       <div className="work-body">
-        <section className="document-section">
-          <h2>ภาพรวมการจัดการเรียนรู้</h2>
-          <p className="preserve-text">{c.description}</p>
-        </section>
+        {c.description && (
+          <section className="document-section">
+            <h2>ภาพรวมการจัดการเรียนรู้</h2>
+            <p className="preserve-text">{c.description}</p>
+          </section>
+        )}
         {c.objectives && (
           <section className="document-section">
             <h2>วัตถุประสงค์การเรียนรู้</h2>
             <p className="preserve-text">{c.objectives}</p>
           </section>
         )}
-        {Object.entries(categoryLabels).map(([key, label], index) => {
-          const items = c.attachments.filter((a) => a.category === key);
-          return (
-            items.length > 0 && (
-              <section className="document-section" key={key}>
-                <div className="document-section-heading">
-                  <span className="section-number">0{index + 1}</span>
-                  <h2>{label}</h2>
-                  <span>{items.length} รายการ</span>
-                </div>
-                <ul className="evidence-list">
-                  {items.map((a) => {
-                    const href = attachmentHref(work.id, a, preview);
-                    return (
-                      <li key={a.id}>
-                        {key === "MEDIA" ? (
-                          <ImageIcon size={22} />
-                        ) : (
-                          <FileText size={22} />
-                        )}
-                        <div>
-                          <strong>{a.title}</strong>
-                          <span>
-                            {a.fileId ? "ไฟล์แนบ" : "ลิงก์ภายนอก"}
-                            {preview && !a.isPublic
-                              ? " · ไม่เผยแพร่สาธารณะ"
-                              : ""}
-                          </span>
-                        </div>
-                        {href && (
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="resource-open"
-                            title={a.fileId ? "ดาวน์โหลดไฟล์" : "เปิดหลักฐาน"}
-                            aria-label={`${a.fileId ? "ดาวน์โหลด" : "เปิด"} ${a.title}`}
-                          >
-                            {a.fileId ? (
-                              <Download size={19} />
-                            ) : (
-                              <ExternalLink size={19} />
-                            )}
-                            <span>{a.fileId ? "เปิดไฟล์" : "เปิดเนื้อหา"}</span>
-                          </a>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )
-          );
-        })}
+        {sections.map((section, index) => (
+          <section
+            className="document-section"
+            id={`section-${section.category}`}
+            key={section.category}
+          >
+            <div className="document-section-heading">
+              <span className="section-number">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <h2>{section.label}</h2>
+              {section.hidden && (
+                <span className="hidden-section-badge">
+                  <EyeOff size={14} /> ซ่อนในหน้าเผยแพร่
+                </span>
+              )}
+              <span>{section.items.length} รายการ</span>
+            </div>
+            <div className="viewer-list">
+              {section.items.map((item) => (
+                <AttachmentViewer
+                  key={item.id}
+                  workId={work.id}
+                  item={item}
+                  preview={preview}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+        {!sections.length && (
+          <section className="document-section">
+            <p className="muted">ยังไม่มีไฟล์หรือลิงก์ในชุดผลงานนี้</p>
+          </section>
+        )}
         {c.results && (
           <section className="document-section">
             <h2>ผลการจัดการเรียนรู้และการสะท้อนผล</h2>
