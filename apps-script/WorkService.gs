@@ -152,8 +152,28 @@ function DETWIL_subjectGroup_(value) {
   return group;
 }
 
+var DETWIL_WORK_THEMES = ['classic', 'bright', 'editorial'];
+var DETWIL_WORK_COLORS = ['teal', 'blue', 'rose', 'green', 'amber', 'violet', 'rainbow'];
+
+function DETWIL_httpsLink_(value) {
+  var url = DETWIL_workText_(value, 2000, true);
+  if (!/^https:\/\/[^\s/@]+(?:[/:?#][^\s]*)?$/i.test(url) || /^https:\/\/[^/]*@/i.test(url)) DETWIL_workError_('VALIDATION', 'ลิงก์ต้องเป็น https:// และไม่มีชื่อผู้ใช้หรือรหัสผ่านใน URL');
+  return url;
+}
+
+// A work is either a page this system builds from files, or a website the owner already made.
+// For their own website the owner confirms which parts it holds, and reviewers see that list.
+function DETWIL_cleanSite_(value) {
+  var mode = value.siteMode || 'system';
+  if (['system', 'own'].indexOf(mode) < 0) DETWIL_workError_('VALIDATION', 'วิธีทำเว็บผลงานไม่ถูกต้อง');
+  if (mode === 'system') return { siteMode: 'system', siteUrl: '', siteParts: [] };
+  var parts = Array.isArray(value.siteParts) ? value.siteParts : [];
+  return { siteMode: 'own', siteUrl: DETWIL_httpsLink_(value.siteUrl), siteParts: DETWIL_SECTION_KEYS.filter(function(key) { return parts.indexOf(key) >= 0; }) };
+}
+
 // Teachers need a plan and teaching media; district staff need any one file or link.
 function DETWIL_requireEvidence_(content, isReady) {
+  if (content.siteMode === 'own') return Boolean(content.siteUrl) && (DETWIL_isDistrictOffice_(content.schoolName) || ['PLAN', 'MEDIA'].every(function(key) { return (content.siteParts || []).indexOf(key) >= 0; }));
   var ready = content.attachments.filter(isReady);
   if (DETWIL_isDistrictOffice_(content.schoolName)) return ready.length > 0;
   return ready.some(function(a) { return a.category === 'PLAN'; }) && ready.some(function(a) { return a.category === 'MEDIA'; });
@@ -179,9 +199,10 @@ function DETWIL_cleanContent_(input, user, work) {
   content.gradeLevel = district ? '' : DETWIL_workGrade_(content.gradeLevel);
   content.themeCode = value.themeCode || 'classic';
   content.colorCode = value.colorCode || 'teal';
-  if (['classic', 'bright', 'editorial'].indexOf(content.themeCode) < 0 || ['teal', 'blue', 'rose', 'green', 'amber'].indexOf(content.colorCode) < 0) DETWIL_workError_('VALIDATION', 'ธีมหรือสีที่เลือกไม่ถูกต้อง');
+  if (DETWIL_WORK_THEMES.indexOf(content.themeCode) < 0 || DETWIL_WORK_COLORS.indexOf(content.colorCode) < 0) DETWIL_workError_('VALIDATION', 'ธีมหรือสีที่เลือกไม่ถูกต้อง');
   if (!/^25\d{2}$/.test(content.academicYear) || DETWIL_WORK_TYPES.indexOf(content.workType) < 0) DETWIL_workError_('VALIDATION', 'ปีการศึกษาหรือประเภทผลงานไม่ถูกต้อง');
-  content.sections = DETWIL_cleanSections_(value.sections, district);
+  Object.assign(content, DETWIL_cleanSite_(value));
+  content.sections = DETWIL_cleanSections_(value.sections, district || content.siteMode === 'own');
   if (!Array.isArray(value.attachments) || value.attachments.length > 20) DETWIL_workError_('VALIDATION', 'แนบหลักฐานได้ไม่เกิน 20 รายการ');
   content.attachments = value.attachments.map(function(item) {
     if (!item || typeof item !== 'object' || DETWIL_SECTION_KEYS.indexOf(item.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหลักฐานไม่ถูกต้อง');
@@ -195,8 +216,7 @@ function DETWIL_cleanContent_(input, user, work) {
       attachment.size = Number(file.FileSize) || 0;
       attachment.fileName = String(file.OriginalFileName || '');
     } else {
-      attachment.url = DETWIL_workText_(item.url, 2000, true);
-      if (!/^https:\/\/[^\s/@]+(?:[/:?#][^\s]*)?$/i.test(attachment.url) || /^https:\/\/[^/]*@/i.test(attachment.url)) DETWIL_workError_('VALIDATION', 'ลิงก์ต้องเป็น https:// และไม่มีชื่อผู้ใช้หรือรหัสผ่านใน URL');
+      attachment.url = DETWIL_httpsLink_(item.url);
     }
     return attachment;
   });
@@ -205,7 +225,8 @@ function DETWIL_cleanContent_(input, user, work) {
 }
 
 // Page outline: the order, heading text and visibility of the four file groups.
-function DETWIL_cleanSections_(input, district) {
+// Plan and media stay visible only where they are the evidence a teacher must attach.
+function DETWIL_cleanSections_(input, mayHideAll) {
   var list = input == null ? [] : input;
   if (!Array.isArray(list) || list.length > DETWIL_SECTION_KEYS.length) DETWIL_workError_('VALIDATION', 'หัวข้อในหน้าเว็บไม่ถูกต้อง');
   var seen = {};
@@ -213,7 +234,7 @@ function DETWIL_cleanSections_(input, district) {
     if (!section || DETWIL_SECTION_KEYS.indexOf(section.category) < 0 || seen[section.category]) DETWIL_workError_('VALIDATION', 'หัวข้อในหน้าเว็บไม่ถูกต้อง');
     seen[section.category] = true;
     var hidden = section.hidden === true;
-    if (hidden && !district && ['PLAN', 'MEDIA'].indexOf(section.category) >= 0) DETWIL_workError_('VALIDATION', 'ซ่อนหัวข้อแผนการจัดการเรียนรู้หรือสื่อไม่ได้ เพราะต้องใช้ตรวจและเผยแพร่');
+    if (hidden && !mayHideAll && ['PLAN', 'MEDIA'].indexOf(section.category) >= 0) DETWIL_workError_('VALIDATION', 'ซ่อนหัวข้อแผนการจัดการเรียนรู้หรือสื่อไม่ได้ เพราะต้องใช้ตรวจและเผยแพร่');
     return { category: section.category, title: DETWIL_workText_(section.title, 120, false), hidden: hidden };
   });
   DETWIL_SECTION_KEYS.forEach(function(key) { if (!seen[key]) sections.push({ category: key, title: '', hidden: false }); });
@@ -286,7 +307,7 @@ function DETWIL_workflow_(payload, user) {
   var ownerActions = ['PUBLISH', 'UNPUBLISH', 'SUBMIT_SCHOOL', 'SUBMIT_DISTRICT', 'WITHDRAW'];
   if (ownerActions.indexOf(action) >= 0) DETWIL_requireOwner_(user, work);
   if (action === 'PUBLISH' || action === 'SUBMIT_SCHOOL') {
-    if (!DETWIL_requireEvidence_(content, function() { return true; })) DETWIL_workError_('VALIDATION', DETWIL_isDistrictOffice_(content.schoolName) ? 'กรุณาแนบไฟล์หรือลิงก์อย่างน้อย 1 รายการ' : 'กรุณาแนบแผนการสอนและสื่อที่ใช้สอนอย่างน้อยประเภทละ 1 รายการ');
+    if (!DETWIL_requireEvidence_(content, function() { return true; })) DETWIL_workError_('VALIDATION', content.siteMode === 'own' ? 'กรุณาใส่ลิงก์เว็บไซต์ และติ๊กยืนยันว่าเว็บมีแผนการสอนและสื่อครบ แล้วบันทึกก่อน' : DETWIL_isDistrictOffice_(content.schoolName) ? 'กรุณาแนบไฟล์หรือลิงก์อย่างน้อย 1 รายการ' : 'กรุณาแนบแผนการสอนและสื่อที่ใช้สอนอย่างน้อยประเภทละ 1 รายการ');
   }
   if (action === 'SUBMIT_SCHOOL' && !content.subjectGroup && !DETWIL_isDistrictOffice_(content.schoolName)) DETWIL_workError_('VALIDATION', 'กรุณาเลือกกลุ่มสาระการเรียนรู้และบันทึกก่อนส่งตรวจ');
   if (action === 'PUBLISH') {

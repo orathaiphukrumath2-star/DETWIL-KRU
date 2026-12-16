@@ -10,8 +10,9 @@ test('grade options cover secondary years 1–6 and normalize supported legacy v
   for (const value of ['M7', 'ป.1', '', 'arbitrary']) assert.equal(normalizeGrade(value), '');
 });
 
-test('three layouts and five named colors resolve only to trusted CSS values', () => {
-  assert.equal(workThemes.length, 3); assert.equal(workColors.length, 5);
+test('three layouts and seven named colors resolve only to trusted CSS values', () => {
+  assert.equal(workThemes.length, 3); assert.equal(workColors.length, 7);
+  for (const color of workColors) for (const value of [color.color, color.tint, ...color.cover]) assert.match(value, /^#[0-9a-f]{6}$/);
   for (const theme of workThemes) for (const color of workColors) assert.equal(presentation(theme.code, color.code).color.color, color.color);
   assert.equal(presentation('evil', 'url(https://evil.invalid)').theme.code, 'classic');
   assert.equal(presentation(undefined, undefined).color.code, 'teal');

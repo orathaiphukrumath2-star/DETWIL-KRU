@@ -36,6 +36,7 @@ import {
   LibraryBig,
   Menu,
   UserRoundCog,
+  WandSparkles,
 } from "lucide-react";
 import {
   activityGroup,
@@ -61,6 +62,11 @@ import { SiteFooter } from "@/components/DeveloperCredit";
 import { GoogleSignInButton } from "@/components/GoogleSignIn";
 import { SchoolOptions } from "@/components/SchoolOptions";
 import {
+  OwnSiteFields,
+  SiteModePicker,
+  StylePicker,
+} from "@/components/SiteOptions";
+import {
   StudioSidebar,
   type StudioMenuGroup,
   type StudioMenuItem,
@@ -77,8 +83,6 @@ import {
   sectionList,
   updateWorkCounts,
   updateWorkList,
-  workColors,
-  workThemes,
 } from "@/lib/presentation";
 import {
   fileChunkBytes,
@@ -106,7 +110,8 @@ const blankContent = (): WorkContent => ({
   schoolName: "",
   attachments: [],
   sections: sectionList(),
-  themeCode: "classic",
+  // siteMode stays empty until the member picks how the website is made.
+  themeCode: "bright",
   colorCode: "teal",
 });
 type AdminData = { schools: School[]; users: Identity[] };
@@ -145,6 +150,7 @@ export function Studio() {
     null,
   );
   const [fileCount, setFileCount] = useState(0);
+  const [extraFiles, setExtraFiles] = useState(false);
   const [admin, setAdmin] = useState<AdminData>({ schools: [], users: [] });
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewDialog = useRef<HTMLDialogElement>(null);
@@ -222,6 +228,7 @@ export function Studio() {
     setDirty(false);
     setComment("");
     setAttachmentOpen(false);
+    setExtraFiles(false);
   }
   async function perform(operation: () => Promise<void>) {
     setBusy(true);
@@ -329,6 +336,7 @@ export function Studio() {
     }
     const office = list.schools.find((school) => isDistrictOffice(school.name));
     setSelected(null);
+    setExtraFiles(false);
     setContent({
       ...blankContent(),
       schoolId: user?.schoolId || office?.id || list.schools[0]?.id || "",
@@ -582,7 +590,20 @@ export function Studio() {
     list.schools.find((school) => school.id === content.schoolId)?.name ||
     content.schoolName;
   const district = isDistrictOffice(schoolName);
-  const locked = district ? [] : lockedSections;
+  const ownSite = content.siteMode === "own";
+  const locked = district || ownSite ? [] : lockedSections;
+  // A new work starts with one question; the form opens after the answer.
+  const modeChosen = Boolean(selected || content.siteMode);
+  const showFiles = !ownSite || extraFiles || content.attachments.length > 0;
+  const partIds = [
+    "work-mode",
+    "work-info",
+    ...(ownSite ? ["work-site"] : []),
+    ...(showFiles ? ["work-files"] : []),
+    "work-style",
+  ];
+  const partNumber = (id: string) =>
+    String(partIds.indexOf(id) + 1).padStart(2, "0");
   const categoryLabels = categoryLabelsFor(schoolName);
   const counts = list.counts || {};
   const ownMenu = [
@@ -635,12 +656,15 @@ export function Studio() {
     onSelect: () => scrollToPart(id),
   });
   const menu: StudioMenuGroup[] = [];
-  if (canWork && editing)
+  if (canWork && editing && modeChosen)
     menu.push({
       title: "ชุดผลงานที่เปิดอยู่",
       items: [
+        part("work-mode", "วิธีทำเว็บผลงาน", WandSparkles),
         part("work-info", "ข้อมูลชุดผลงาน", Info),
-        part("work-files", "ไฟล์และหัวข้อ", Paperclip),
+        ...(ownSite
+          ? [part("work-site", "เว็บไซต์ของฉัน", Globe2)]
+          : [part("work-files", "ไฟล์และหัวข้อ", Paperclip)]),
         part("work-style", "รูปแบบนำเสนอ", Palette),
         ...(selected?.history?.length
           ? [part("work-history", "ประวัติการดำเนินงาน", History)]
@@ -980,6 +1004,9 @@ export function Studio() {
                                   {[
                                     ...subjectTags(work.content),
                                     work.content.authorName,
+                                    ...(work.content.siteMode === "own"
+                                      ? ["เว็บของผู้จัดทำเอง"]
+                                      : []),
                                   ].join(" · ")}
                                 </span>
                               </span>
@@ -1082,508 +1109,582 @@ export function Studio() {
                           : "ฉบับร่าง"}
                     </span>
                   </div>
-                  <div className="editor-layout">
+                  <div
+                    className={modeChosen ? "editor-layout" : "editor-start"}
+                  >
                     <div className="editor-main">
                       <form id="work-form" onSubmit={save}>
                         <fieldset disabled={busy || readonly}>
-                          <section className="editor-section" id="work-info">
+                          <section className="editor-section" id="work-mode">
                             <h2>
-                              <span className="section-number">01</span>
-                              ข้อมูลชุดผลงาน
+                              <span className="section-number">
+                                {partNumber("work-mode")}
+                              </span>
+                              {modeChosen
+                                ? "วิธีทำเว็บผลงาน"
+                                : "คุณต้องการทำเว็บผลงานแบบไหน"}
                             </h2>
-                            <label>
-                              ชื่อชุดผลงาน
-                              <input
-                                value={content.title}
-                                onChange={(e) =>
-                                  change("title", e.target.value)
+                            <div className={modeChosen ? "mode-compact" : ""}>
+                              <SiteModePicker
+                                value={
+                                  content.siteMode ||
+                                  (selected ? "system" : undefined)
                                 }
-                                required
-                                maxLength={200}
+                                district={district}
+                                onChange={(mode) =>
+                                  selected || dirty
+                                    ? change("siteMode", mode)
+                                    : setContent({ ...content, siteMode: mode })
+                                }
                               />
-                            </label>
-                            <label>
-                              สถานศึกษา / หน่วยงาน
-                              <select
-                                required
-                                disabled={Boolean(selected)}
-                                value={content.schoolId}
-                                onChange={(e) =>
-                                  change("schoolId", e.target.value)
-                                }
+                            </div>
+                          </section>
+                          {modeChosen && (
+                            <>
+                              <section
+                                className="editor-section"
+                                id="work-info"
                               >
-                                <option value="">เลือกสถานศึกษาหรือหน่วยงาน</option>
-                                <SchoolOptions schools={list.schools} />
-                              </select>
-                            </label>
-                            <label>
-                              กลุ่มสาระการเรียนรู้
-                              <select
-                                value={content.subjectGroup || ""}
-                                onChange={(e) =>
-                                  change("subjectGroup", e.target.value)
-                                }
-                                required={!district}
-                              >
-                                <option value="">
-                                  {district
-                                    ? "ไม่ระบุกลุ่มสาระ"
-                                    : "เลือกกลุ่มสาระการเรียนรู้"}
-                                </option>
-                                {subjectGroups.map((name) => (
-                                  <option key={name} value={name}>
-                                    {name}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <div className="form-grid">
-                              <label>
-                                {district
-                                  ? "เรื่อง / งานที่เกี่ยวข้อง (ไม่บังคับ)"
-                                  : content.subjectGroup === activityGroup
-                                    ? "ชื่อกิจกรรม"
-                                    : "รายวิชา"}
-                                <input
-                                  value={content.subject}
-                                  onChange={(e) =>
-                                    change("subject", e.target.value)
-                                  }
-                                  required={!district}
-                                  maxLength={100}
-                                  placeholder={
-                                    content.subjectGroup === activityGroup
-                                      ? "เช่น แนะแนว ลูกเสือ ชุมนุม"
-                                      : ""
-                                  }
-                                />
-                              </label>
-                              {!district && (
+                                <h2>
+                                  <span className="section-number">
+                                    {partNumber("work-info")}
+                                  </span>
+                                  ข้อมูลชุดผลงาน
+                                </h2>
                                 <label>
-                                  ระดับชั้น
-                                  <select
-                                    value={content.gradeLevel}
+                                  ชื่อชุดผลงาน
+                                  <input
+                                    value={content.title}
                                     onChange={(e) =>
-                                      change("gradeLevel", e.target.value)
+                                      change("title", e.target.value)
                                     }
                                     required
+                                    maxLength={200}
+                                  />
+                                </label>
+                                <label>
+                                  สถานศึกษา / หน่วยงาน
+                                  <select
+                                    required
+                                    disabled={Boolean(selected)}
+                                    value={content.schoolId}
+                                    onChange={(e) =>
+                                      change("schoolId", e.target.value)
+                                    }
                                   >
-                                    <option value="">เลือกระดับชั้น</option>
-                                    {gradeLevels.map((grade) => (
-                                      <option key={grade} value={grade}>
-                                        ชั้น{grade}
+                                    <option value="">
+                                      เลือกสถานศึกษาหรือหน่วยงาน
+                                    </option>
+                                    <SchoolOptions schools={list.schools} />
+                                  </select>
+                                </label>
+                                <label>
+                                  กลุ่มสาระการเรียนรู้
+                                  <select
+                                    value={content.subjectGroup || ""}
+                                    onChange={(e) =>
+                                      change("subjectGroup", e.target.value)
+                                    }
+                                    required={!district}
+                                  >
+                                    <option value="">
+                                      {district
+                                        ? "ไม่ระบุกลุ่มสาระ"
+                                        : "เลือกกลุ่มสาระการเรียนรู้"}
+                                    </option>
+                                    {subjectGroups.map((name) => (
+                                      <option key={name} value={name}>
+                                        {name}
                                       </option>
                                     ))}
                                   </select>
                                 </label>
-                              )}
-                              <label>
-                                ปีการศึกษา (พ.ศ.)
-                                <input
-                                  value={content.academicYear}
-                                  onChange={(e) =>
-                                    change("academicYear", e.target.value)
-                                  }
-                                  required
-                                  pattern="25[0-9]{2}"
-                                  inputMode="numeric"
-                                  maxLength={4}
-                                />
-                              </label>
-                              <label>
-                                ประเภทผลงาน
-                                <select
-                                  required
-                                  value={
-                                    typeLabels[content.workType]
-                                      ? content.workType
-                                      : ""
-                                  }
-                                  onChange={(e) =>
-                                    change("workType", e.target.value)
-                                  }
-                                >
-                                  {/* An older draft may hold a type that is no longer offered. */}
-                                  {!typeLabels[content.workType] && (
-                                    <option value="">เลือกประเภทผลงาน</option>
-                                  )}
-                                  {Object.entries(typeLabels).map(
-                                    ([key, label]) => (
-                                      <option key={key} value={key}>
-                                        {label}
-                                      </option>
-                                    ),
-                                  )}
-                                </select>
-                              </label>
-                            </div>
-                            <details className="optional-texts">
-                              <summary>
-                                ข้อความประกอบเพิ่มเติม (ไม่บังคับ)
-                                {(content.description ||
-                                  content.objectives ||
-                                  content.results) && (
-                                  <span className="muted"> · มีข้อความแล้ว</span>
-                                )}
-                              </summary>
-                              <p className="muted">
-                                หน้าเว็บสร้างจากไฟล์ที่แนบในส่วน 02 อยู่แล้ว
-                                กรอกส่วนนี้เมื่อต้องการคำอธิบายเพิ่ม
-                              </p>
-                              <label>
-                                ภาพรวมการจัดการเรียนรู้
-                                <textarea
-                                  rows={3}
-                                  maxLength={4000}
-                                  value={content.description}
-                                  onChange={(e) =>
-                                    change("description", e.target.value)
-                                  }
-                                />
-                              </label>
-                              <label>
-                                วัตถุประสงค์การเรียนรู้
-                                <textarea
-                                  rows={3}
-                                  maxLength={3000}
-                                  value={content.objectives}
-                                  onChange={(e) =>
-                                    change("objectives", e.target.value)
-                                  }
-                                />
-                              </label>
-                              <label>
-                                ผลที่เกิดกับผู้เรียน / บันทึกหลังสอน
-                                <textarea
-                                  rows={3}
-                                  maxLength={3000}
-                                  value={content.results}
-                                  onChange={(e) =>
-                                    change("results", e.target.value)
-                                  }
-                                />
-                              </label>
-                            </details>
-                          </section>
-                          <section className="editor-section" id="work-files">
-                            <h2>
-                              <span className="section-number">02</span>
-                              ไฟล์และหัวข้อในหน้าเว็บ
-                            </h2>
-                            <p className="muted">
-                              แนบได้ทุกประเภทไฟล์ (ไม่เกิน 20 MB ต่อไฟล์) หรือวางลิงก์
-                              Google Drive, YouTube, Canva
-                              ระบบแสดงเอกสารในหน้าเว็บให้เลย และจัดรูปภาพแถวละ 3 ภาพ
-                              {district &&
-                                " · บุคลากรเขตแนบไฟล์หรือลิงก์อะไรก็ได้อย่างน้อย 1 รายการก่อนส่งตรวจ"}
-                            </p>
-                            {sectionList(content.sections, locked).map(
-                              (section, sectionIndex, sections) => {
-                                const items = content.attachments.filter(
-                                  (a) => a.category === section.category,
-                                );
-                                const label = categoryLabels[section.category];
-                                return (
-                                  <div
-                                    className={`attachment-group${section.hidden ? " is-hidden" : ""}`}
-                                    key={section.category}
-                                  >
-                                    <div className="attachment-heading">
-                                      <label className="section-title-editor">
-                                        <span className="section-number">
-                                          {String(sectionIndex + 1).padStart(
-                                            2,
-                                            "0",
-                                          )}
-                                        </span>
-                                        <input
-                                          aria-label={`ชื่อหัวข้อ ${label}`}
-                                          value={section.title}
-                                          placeholder={label}
-                                          maxLength={120}
-                                          onChange={(e) =>
-                                            updateSection(section.category, {
-                                              title: e.target.value,
-                                            })
-                                          }
-                                        />
-                                      </label>
-                                      <div className="section-tools">
-                                        <button
-                                          type="button"
-                                          className="icon-button"
-                                          aria-label={`เลื่อนหัวข้อ ${label} ขึ้น`}
-                                          title="เลื่อนหัวข้อขึ้น"
-                                          disabled={sectionIndex === 0}
-                                          onClick={() =>
-                                            change(
-                                              "sections",
-                                              moveSection(
-                                                content.sections,
-                                                section.category,
-                                                -1,
-                                                locked,
-                                              ),
-                                            )
-                                          }
-                                        >
-                                          <ArrowUp size={16} />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="icon-button"
-                                          aria-label={`เลื่อนหัวข้อ ${label} ลง`}
-                                          title="เลื่อนหัวข้อลง"
-                                          disabled={
-                                            sectionIndex === sections.length - 1
-                                          }
-                                          onClick={() =>
-                                            change(
-                                              "sections",
-                                              moveSection(
-                                                content.sections,
-                                                section.category,
-                                                1,
-                                                locked,
-                                              ),
-                                            )
-                                          }
-                                        >
-                                          <ArrowDown size={16} />
-                                        </button>
-                                        {locked.includes(section.category) ? (
-                                          <span className="required-mark">
-                                            จำเป็นก่อนส่งตรวจ
-                                          </span>
-                                        ) : (
-                                          <label className="checkbox-label">
-                                            <input
-                                              type="checkbox"
-                                              checked={section.hidden}
-                                              onChange={(e) =>
-                                                updateSection(
-                                                  section.category,
-                                                  {
-                                                    hidden: e.target.checked,
-                                                  },
-                                                )
-                                              }
-                                            />
-                                            ซ่อนในหน้าเผยแพร่
-                                          </label>
-                                        )}
-                                        {!readonly && (
-                                          <button
-                                            type="button"
-                                            className="secondary-button"
-                                            disabled={
-                                              content.attachments.length >=
-                                              maxAttachments
-                                            }
-                                            onClick={() => {
-                                              setFileCount(0);
-                                              setCategory(section.category);
-                                              setSource(
-                                                selected ? "file" : "link",
-                                              );
-                                              setAttachmentOpen(true);
-                                            }}
-                                          >
-                                            <Plus size={16} /> เพิ่มไฟล์ / ลิงก์
-                                          </button>
-                                        )}
-                                      </div>
-                                    </div>
-                                    {items.map((item, itemIndex) => (
-                                      <div
-                                        className="attachment-row attachment-row--editable"
-                                        key={item.id}
-                                      >
-                                        <Paperclip size={17} />
-                                        <div className="attachment-fields">
-                                          <input
-                                            aria-label="ชื่อรายการที่แสดงในหน้าเว็บ"
-                                            value={item.title}
-                                            required
-                                            maxLength={200}
-                                            onChange={(e) =>
-                                              updateAttachment(item.id, {
-                                                title: e.target.value,
-                                              })
-                                            }
-                                          />
-                                          <textarea
-                                            aria-label={`คำอธิบายใต้ ${item.title}`}
-                                            rows={2}
-                                            maxLength={500}
-                                            placeholder="คำอธิบายสั้น ๆ ใต้ไฟล์ (ไม่บังคับ)"
-                                            value={item.note || ""}
-                                            onChange={(e) =>
-                                              updateAttachment(item.id, {
-                                                note: e.target.value,
-                                              })
-                                            }
-                                          />
-                                          <span>
-                                            {item.fileId
-                                              ? [
-                                                  item.fileName,
-                                                  formatBytes(item.size),
-                                                ]
-                                                  .filter(Boolean)
-                                                  .join(" · ") || "ไฟล์แนบ"
-                                              : item.url}
-                                          </span>
-                                        </div>
-                                        <div className="attachment-row-tools">
-                                          <button
-                                            type="button"
-                                            className="icon-button"
-                                            aria-label={`เลื่อน ${item.title} ขึ้น`}
-                                            title="เลื่อนขึ้น"
-                                            disabled={itemIndex === 0}
-                                            onClick={() =>
-                                              change(
-                                                "attachments",
-                                                moveAttachment(
-                                                  content.attachments,
-                                                  item.id,
-                                                  -1,
-                                                ),
-                                              )
-                                            }
-                                          >
-                                            <ArrowUp size={15} />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="icon-button"
-                                            aria-label={`เลื่อน ${item.title} ลง`}
-                                            title="เลื่อนลง"
-                                            disabled={
-                                              itemIndex === items.length - 1
-                                            }
-                                            onClick={() =>
-                                              change(
-                                                "attachments",
-                                                moveAttachment(
-                                                  content.attachments,
-                                                  item.id,
-                                                  1,
-                                                ),
-                                              )
-                                            }
-                                          >
-                                            <ArrowDown size={15} />
-                                          </button>
-                                          {item.fileId ? (
-                                            <FileDownloadButton
-                                              workId={selected?.id || ""}
-                                              item={item}
-                                              preview
-                                            />
-                                          ) : (
-                                            attachmentHref("", item) && (
-                                              <a
-                                                className="resource-open"
-                                                href={attachmentHref("", item)}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                title={`เปิด ${item.title}`}
-                                              >
-                                                <ExternalLink size={17} />
-                                                <span>เปิดเนื้อหา</span>
-                                              </a>
-                                            )
-                                          )}
-                                          <label className="checkbox-label">
-                                            <input
-                                              type="checkbox"
-                                              checked={item.isPublic}
-                                              onChange={(e) =>
-                                                updateAttachment(item.id, {
-                                                  isPublic: e.target.checked,
-                                                })
-                                              }
-                                            />
-                                            เผยแพร่
-                                          </label>
-                                          {!readonly && (
-                                            <button
-                                              type="button"
-                                              className="icon-button"
-                                              aria-label={`ลบ ${item.title}`}
-                                              title="ลบรายการ"
-                                              onClick={() =>
-                                                change(
-                                                  "attachments",
-                                                  content.attachments.filter(
-                                                    (a) => a.id !== item.id,
-                                                  ),
-                                                )
-                                              }
-                                            >
-                                              <Trash2 size={16} />
-                                            </button>
-                                          )}
-                                        </div>
-                                      </div>
-                                    ))}
-                                    {!items.length && (
-                                      <p className="muted">ยังไม่มีไฟล์ในหัวข้อนี้</p>
-                                    )}
-                                  </div>
-                                );
-                              },
-                            )}
-                          </section>
-                          <section className="editor-section" id="work-style">
-                            <h2>
-                              <span className="section-number">03</span>
-                              <Palette size={20} /> รูปแบบนำเสนอผลงาน
-                            </h2>
-                            <label>
-                              ธีมหน้าเว็บไซต์
-                              <select
-                                value={content.themeCode || "classic"}
-                                onChange={(event) =>
-                                  change("themeCode", event.target.value)
-                                }
-                              >
-                                {workThemes.map((theme) => (
-                                  <option key={theme.code} value={theme.code}>
-                                    {theme.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <fieldset className="color-picker">
-                              <legend>สีหลัก</legend>
-                              <div className="color-swatches">
-                                {workColors.map((color) => (
-                                  <label key={color.code} title={color.name}>
+                                <div className="form-grid">
+                                  <label>
+                                    {district
+                                      ? "เรื่อง / งานที่เกี่ยวข้อง (ไม่บังคับ)"
+                                      : content.subjectGroup === activityGroup
+                                        ? "ชื่อกิจกรรม"
+                                        : "รายวิชา"}
                                     <input
-                                      type="radio"
-                                      name="work-color"
-                                      value={color.code}
-                                      checked={
-                                        (content.colorCode || "teal") ===
-                                        color.code
+                                      value={content.subject}
+                                      onChange={(e) =>
+                                        change("subject", e.target.value)
                                       }
-                                      onChange={() =>
-                                        change("colorCode", color.code)
+                                      required={!district}
+                                      maxLength={100}
+                                      placeholder={
+                                        content.subjectGroup === activityGroup
+                                          ? "เช่น แนะแนว ลูกเสือ ชุมนุม"
+                                          : ""
                                       }
                                     />
-                                    <span
-                                      className="color-dot"
-                                      style={{ backgroundColor: color.color }}
-                                    />
-                                    <span>{color.name}</span>
                                   </label>
-                                ))}
-                              </div>
-                            </fieldset>
-                          </section>
+                                  {!district && (
+                                    <label>
+                                      ระดับชั้น
+                                      <select
+                                        value={content.gradeLevel}
+                                        onChange={(e) =>
+                                          change("gradeLevel", e.target.value)
+                                        }
+                                        required
+                                      >
+                                        <option value="">เลือกระดับชั้น</option>
+                                        {gradeLevels.map((grade) => (
+                                          <option key={grade} value={grade}>
+                                            ชั้น{grade}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                  )}
+                                  <label>
+                                    ปีการศึกษา (พ.ศ.)
+                                    <input
+                                      value={content.academicYear}
+                                      onChange={(e) =>
+                                        change("academicYear", e.target.value)
+                                      }
+                                      required
+                                      pattern="25[0-9]{2}"
+                                      inputMode="numeric"
+                                      maxLength={4}
+                                    />
+                                  </label>
+                                  <label>
+                                    ประเภทผลงาน
+                                    <select
+                                      required
+                                      value={
+                                        typeLabels[content.workType]
+                                          ? content.workType
+                                          : ""
+                                      }
+                                      onChange={(e) =>
+                                        change("workType", e.target.value)
+                                      }
+                                    >
+                                      {/* An older draft may hold a type that is no longer offered. */}
+                                      {!typeLabels[content.workType] && (
+                                        <option value="">
+                                          เลือกประเภทผลงาน
+                                        </option>
+                                      )}
+                                      {Object.entries(typeLabels).map(
+                                        ([key, label]) => (
+                                          <option key={key} value={key}>
+                                            {label}
+                                          </option>
+                                        ),
+                                      )}
+                                    </select>
+                                  </label>
+                                </div>
+                                <details className="optional-texts">
+                                  <summary>
+                                    ข้อความประกอบเพิ่มเติม (ไม่บังคับ)
+                                    {(content.description ||
+                                      content.objectives ||
+                                      content.results) && (
+                                      <span className="muted">
+                                        {" "}
+                                        · มีข้อความแล้ว
+                                      </span>
+                                    )}
+                                  </summary>
+                                  <p className="muted">
+                                    {ownSite
+                                      ? "ข้อความนี้แสดงใต้ปุ่มเปิดเว็บไซต์ กรอกเมื่อต้องการคำอธิบายเพิ่ม"
+                                      : "หน้าเว็บสร้างจากไฟล์ที่แนบอยู่แล้ว กรอกส่วนนี้เมื่อต้องการคำอธิบายเพิ่ม"}
+                                  </p>
+                                  <label>
+                                    ภาพรวมการจัดการเรียนรู้
+                                    <textarea
+                                      rows={3}
+                                      maxLength={4000}
+                                      value={content.description}
+                                      onChange={(e) =>
+                                        change("description", e.target.value)
+                                      }
+                                    />
+                                  </label>
+                                  <label>
+                                    วัตถุประสงค์การเรียนรู้
+                                    <textarea
+                                      rows={3}
+                                      maxLength={3000}
+                                      value={content.objectives}
+                                      onChange={(e) =>
+                                        change("objectives", e.target.value)
+                                      }
+                                    />
+                                  </label>
+                                  <label>
+                                    ผลที่เกิดกับผู้เรียน / บันทึกหลังสอน
+                                    <textarea
+                                      rows={3}
+                                      maxLength={3000}
+                                      value={content.results}
+                                      onChange={(e) =>
+                                        change("results", e.target.value)
+                                      }
+                                    />
+                                  </label>
+                                </details>
+                              </section>
+                              {ownSite && (
+                                <section
+                                  className="editor-section"
+                                  id="work-site"
+                                >
+                                  <h2>
+                                    <span className="section-number">
+                                      {partNumber("work-site")}
+                                    </span>
+                                    เว็บไซต์ของฉัน
+                                  </h2>
+                                  <OwnSiteFields
+                                    content={content}
+                                    schoolName={schoolName}
+                                    district={district}
+                                    change={change}
+                                  />
+                                  {!showFiles && !readonly && (
+                                    <button
+                                      type="button"
+                                      className="secondary-button extra-files"
+                                      onClick={() => setExtraFiles(true)}
+                                    >
+                                      <Paperclip size={16} /> แนบไฟล์เพิ่มเติมด้วย
+                                      (ไม่บังคับ)
+                                    </button>
+                                  )}
+                                </section>
+                              )}
+                              {showFiles && (
+                                <section
+                                  className="editor-section"
+                                  id="work-files"
+                                >
+                                  <h2>
+                                    <span className="section-number">
+                                      {partNumber("work-files")}
+                                    </span>
+                                    {ownSite
+                                      ? "ไฟล์เพิ่มเติม (ไม่บังคับ)"
+                                      : "ไฟล์และหัวข้อในหน้าเว็บ"}
+                                  </h2>
+                                  <p className="muted">
+                                    แนบได้ทุกประเภทไฟล์ (ไม่เกิน 20 MB ต่อไฟล์)
+                                    หรือวางลิงก์ Google Drive, YouTube, Canva
+                                    ระบบแสดงเอกสารในหน้าเว็บให้เลย และจัดรูปภาพแถวละ
+                                    3 ภาพ
+                                    {district &&
+                                      !ownSite &&
+                                      " · บุคลากรเขตแนบไฟล์หรือลิงก์อะไรก็ได้อย่างน้อย 1 รายการก่อนส่งตรวจ"}
+                                  </p>
+                                  {sectionList(content.sections, locked).map(
+                                    (section, sectionIndex, sections) => {
+                                      const items = content.attachments.filter(
+                                        (a) => a.category === section.category,
+                                      );
+                                      const label =
+                                        categoryLabels[section.category];
+                                      return (
+                                        <div
+                                          className={`attachment-group${section.hidden ? " is-hidden" : ""}`}
+                                          key={section.category}
+                                        >
+                                          <div className="attachment-heading">
+                                            <label className="section-title-editor">
+                                              <span className="section-number">
+                                                {String(
+                                                  sectionIndex + 1,
+                                                ).padStart(2, "0")}
+                                              </span>
+                                              <input
+                                                aria-label={`ชื่อหัวข้อ ${label}`}
+                                                value={section.title}
+                                                placeholder={label}
+                                                maxLength={120}
+                                                onChange={(e) =>
+                                                  updateSection(
+                                                    section.category,
+                                                    {
+                                                      title: e.target.value,
+                                                    },
+                                                  )
+                                                }
+                                              />
+                                            </label>
+                                            <div className="section-tools">
+                                              <button
+                                                type="button"
+                                                className="icon-button"
+                                                aria-label={`เลื่อนหัวข้อ ${label} ขึ้น`}
+                                                title="เลื่อนหัวข้อขึ้น"
+                                                disabled={sectionIndex === 0}
+                                                onClick={() =>
+                                                  change(
+                                                    "sections",
+                                                    moveSection(
+                                                      content.sections,
+                                                      section.category,
+                                                      -1,
+                                                      locked,
+                                                    ),
+                                                  )
+                                                }
+                                              >
+                                                <ArrowUp size={16} />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                className="icon-button"
+                                                aria-label={`เลื่อนหัวข้อ ${label} ลง`}
+                                                title="เลื่อนหัวข้อลง"
+                                                disabled={
+                                                  sectionIndex ===
+                                                  sections.length - 1
+                                                }
+                                                onClick={() =>
+                                                  change(
+                                                    "sections",
+                                                    moveSection(
+                                                      content.sections,
+                                                      section.category,
+                                                      1,
+                                                      locked,
+                                                    ),
+                                                  )
+                                                }
+                                              >
+                                                <ArrowDown size={16} />
+                                              </button>
+                                              {locked.includes(
+                                                section.category,
+                                              ) ? (
+                                                <span className="required-mark">
+                                                  จำเป็นก่อนส่งตรวจ
+                                                </span>
+                                              ) : (
+                                                <label className="checkbox-label">
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={section.hidden}
+                                                    onChange={(e) =>
+                                                      updateSection(
+                                                        section.category,
+                                                        {
+                                                          hidden:
+                                                            e.target.checked,
+                                                        },
+                                                      )
+                                                    }
+                                                  />
+                                                  ซ่อนในหน้าเผยแพร่
+                                                </label>
+                                              )}
+                                              {!readonly && (
+                                                <button
+                                                  type="button"
+                                                  className="secondary-button"
+                                                  disabled={
+                                                    content.attachments
+                                                      .length >= maxAttachments
+                                                  }
+                                                  onClick={() => {
+                                                    setFileCount(0);
+                                                    setCategory(
+                                                      section.category,
+                                                    );
+                                                    setSource(
+                                                      selected
+                                                        ? "file"
+                                                        : "link",
+                                                    );
+                                                    setAttachmentOpen(true);
+                                                  }}
+                                                >
+                                                  <Plus size={16} /> เพิ่มไฟล์ /
+                                                  ลิงก์
+                                                </button>
+                                              )}
+                                            </div>
+                                          </div>
+                                          {items.map((item, itemIndex) => (
+                                            <div
+                                              className="attachment-row attachment-row--editable"
+                                              key={item.id}
+                                            >
+                                              <Paperclip size={17} />
+                                              <div className="attachment-fields">
+                                                <input
+                                                  aria-label="ชื่อรายการที่แสดงในหน้าเว็บ"
+                                                  value={item.title}
+                                                  required
+                                                  maxLength={200}
+                                                  onChange={(e) =>
+                                                    updateAttachment(item.id, {
+                                                      title: e.target.value,
+                                                    })
+                                                  }
+                                                />
+                                                <textarea
+                                                  aria-label={`คำอธิบายใต้ ${item.title}`}
+                                                  rows={2}
+                                                  maxLength={500}
+                                                  placeholder="คำอธิบายสั้น ๆ ใต้ไฟล์ (ไม่บังคับ)"
+                                                  value={item.note || ""}
+                                                  onChange={(e) =>
+                                                    updateAttachment(item.id, {
+                                                      note: e.target.value,
+                                                    })
+                                                  }
+                                                />
+                                                <span>
+                                                  {item.fileId
+                                                    ? [
+                                                        item.fileName,
+                                                        formatBytes(item.size),
+                                                      ]
+                                                        .filter(Boolean)
+                                                        .join(" · ") || "ไฟล์แนบ"
+                                                    : item.url}
+                                                </span>
+                                              </div>
+                                              <div className="attachment-row-tools">
+                                                <button
+                                                  type="button"
+                                                  className="icon-button"
+                                                  aria-label={`เลื่อน ${item.title} ขึ้น`}
+                                                  title="เลื่อนขึ้น"
+                                                  disabled={itemIndex === 0}
+                                                  onClick={() =>
+                                                    change(
+                                                      "attachments",
+                                                      moveAttachment(
+                                                        content.attachments,
+                                                        item.id,
+                                                        -1,
+                                                      ),
+                                                    )
+                                                  }
+                                                >
+                                                  <ArrowUp size={15} />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  className="icon-button"
+                                                  aria-label={`เลื่อน ${item.title} ลง`}
+                                                  title="เลื่อนลง"
+                                                  disabled={
+                                                    itemIndex ===
+                                                    items.length - 1
+                                                  }
+                                                  onClick={() =>
+                                                    change(
+                                                      "attachments",
+                                                      moveAttachment(
+                                                        content.attachments,
+                                                        item.id,
+                                                        1,
+                                                      ),
+                                                    )
+                                                  }
+                                                >
+                                                  <ArrowDown size={15} />
+                                                </button>
+                                                {item.fileId ? (
+                                                  <FileDownloadButton
+                                                    workId={selected?.id || ""}
+                                                    item={item}
+                                                    preview
+                                                  />
+                                                ) : (
+                                                  attachmentHref("", item) && (
+                                                    <a
+                                                      className="resource-open"
+                                                      href={attachmentHref(
+                                                        "",
+                                                        item,
+                                                      )}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                      title={`เปิด ${item.title}`}
+                                                    >
+                                                      <ExternalLink size={17} />
+                                                      <span>เปิดเนื้อหา</span>
+                                                    </a>
+                                                  )
+                                                )}
+                                                <label className="checkbox-label">
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={item.isPublic}
+                                                    onChange={(e) =>
+                                                      updateAttachment(
+                                                        item.id,
+                                                        {
+                                                          isPublic:
+                                                            e.target.checked,
+                                                        },
+                                                      )
+                                                    }
+                                                  />
+                                                  เผยแพร่
+                                                </label>
+                                                {!readonly && (
+                                                  <button
+                                                    type="button"
+                                                    className="icon-button"
+                                                    aria-label={`ลบ ${item.title}`}
+                                                    title="ลบรายการ"
+                                                    onClick={() =>
+                                                      change(
+                                                        "attachments",
+                                                        content.attachments.filter(
+                                                          (a) =>
+                                                            a.id !== item.id,
+                                                        ),
+                                                      )
+                                                    }
+                                                  >
+                                                    <Trash2 size={16} />
+                                                  </button>
+                                                )}
+                                              </div>
+                                            </div>
+                                          ))}
+                                          {!items.length && (
+                                            <p className="muted">
+                                              ยังไม่มีไฟล์ในหัวข้อนี้
+                                            </p>
+                                          )}
+                                        </div>
+                                      );
+                                    },
+                                  )}
+                                </section>
+                              )}
+                              <section
+                                className="editor-section"
+                                id="work-style"
+                              >
+                                <h2>
+                                  <span className="section-number">
+                                    {partNumber("work-style")}
+                                  </span>
+                                  รูปแบบและสีสันของหน้าเว็บ
+                                </h2>
+                                <StylePicker
+                                  content={content}
+                                  change={change}
+                                />
+                              </section>
+                            </>
+                          )}
                         </fieldset>
                       </form>
                       {attachmentOpen && !readonly && (
@@ -1785,200 +1886,206 @@ export function Studio() {
                         </section>
                       )}
                     </div>
-                    <aside className="editor-actions">
-                      <h2>สถานะและลิงก์ผลงาน</h2>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => setPreviewOpen(true)}
-                      >
-                        <Eye size={17} /> ดูตัวอย่างหน้าเว็บ
-                      </button>
-                      {selected && (
-                        <>
-                          <span className="approval-badge">
-                            {approvalLabel(
-                              selected.approvalStatus,
-                              selected.content.schoolName,
-                            )}
-                          </span>
-                          <p>
-                            {selected.isPublic
-                              ? "เผยแพร่สาธารณะแล้ว"
-                              : "ยังไม่เผยแพร่สาธารณะ"}
-                          </p>
-                          {selected.isPublic &&
-                            selected.publishedVersionId !==
-                              selected.versionId && (
-                              <p className="version-warning">
-                                หน้าเผยแพร่ยังเป็นรุ่นก่อนหน้า
-                              </p>
-                            )}
-                        </>
-                      )}
-                      {owner && (
+                    {modeChosen && (
+                      <aside className="editor-actions">
+                        <h2>สถานะและลิงก์ผลงาน</h2>
                         <button
-                          form="work-form"
-                          className="primary-button"
-                          disabled={busy || readonly}
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setPreviewOpen(true)}
                         >
-                          <Save size={17} />
-                          {busy ? "กำลังดำเนินการ" : "บันทึกฉบับร่าง"}
+                          <Eye size={17} /> ดูตัวอย่างหน้าเว็บ
                         </button>
-                      )}
-                      {selected && (
-                        <>
-                          <a
-                            className="secondary-button"
-                            href={`/works/${selected.id}?preview=1`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <Eye size={17} />
-                            ดูฉบับบันทึกล่าสุด
-                          </a>
-                          <button
-                            className="secondary-button"
-                            onClick={() => void copyLink(true)}
-                          >
-                            <Copy size={17} />
-                            คัดลอกลิงก์ส่งตรวจ
-                          </button>
-                          {owner && (
-                            <>
-                              <button
-                                className="secondary-button"
-                                disabled={
-                                  busy ||
-                                  dirty ||
-                                  selected.approvalStatus !==
-                                    "DISTRICT_APPROVED"
-                                }
-                                title={
-                                  selected.approvalStatus ===
-                                  "DISTRICT_APPROVED"
-                                    ? "เผยแพร่รุ่นที่โรงเรียนและเขตรับรองแล้ว"
-                                    : "ต้องผ่านโรงเรียนและเขตก่อนเผยแพร่"
-                                }
-                                onClick={() => void command("PUBLISH")}
-                              >
-                                <Globe2 size={17} />
-                                {selected.isPublic
-                                  ? "อัปเดตหน้าเผยแพร่"
-                                  : "เผยแพร่หน้าเว็บไซต์"}
-                              </button>
-                              {selected.approvalStatus !==
-                                "DISTRICT_APPROVED" && (
-                                <p className="muted">
-                                  รอรับรองจากโรงเรียนและเขตก่อนเผยแพร่สาธารณะ
+                        {selected && (
+                          <>
+                            <span className="approval-badge">
+                              {approvalLabel(
+                                selected.approvalStatus,
+                                selected.content.schoolName,
+                              )}
+                            </span>
+                            <p>
+                              {selected.isPublic
+                                ? "เผยแพร่สาธารณะแล้ว"
+                                : "ยังไม่เผยแพร่สาธารณะ"}
+                            </p>
+                            {selected.isPublic &&
+                              selected.publishedVersionId !==
+                                selected.versionId && (
+                                <p className="version-warning">
+                                  หน้าเผยแพร่ยังเป็นรุ่นก่อนหน้า
                                 </p>
                               )}
-                              {selected.isPublic && (
-                                <>
-                                  <a
-                                    className="text-link"
-                                    href={`/works/${selected.id}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  >
-                                    <Eye size={17} />
-                                    เปิดหน้าเผยแพร่
-                                  </a>
-                                  <button
-                                    className="text-link"
-                                    onClick={() => void copyLink(false)}
-                                  >
-                                    <Copy size={17} />
-                                    คัดลอกลิงก์สาธารณะ
-                                  </button>
-                                  <button
-                                    className="text-link danger-text"
-                                    disabled={busy || dirty}
-                                    onClick={() => void command("UNPUBLISH")}
-                                  >
-                                    ปิดการเผยแพร่
-                                  </button>
-                                </>
-                              )}
-                              {["DRAFT", "RETURNED", "REJECTED"].includes(
-                                selected.approvalStatus,
-                              ) && (
-                                <button
-                                  className="primary-button"
-                                  disabled={busy || dirty}
-                                  onClick={() => void command("SUBMIT_SCHOOL")}
-                                >
-                                  <Send size={17} />
-                                  {isDistrictOffice(selected.content.schoolName)
-                                    ? "ส่งหน่วยงานตรวจ"
-                                    : "ส่งโรงเรียนตรวจ"}
-                                </button>
-                              )}
-                              {selected.approvalStatus ===
-                                "SCHOOL_APPROVED" && (
-                                <button
-                                  className="primary-button"
-                                  disabled={busy || dirty}
-                                  onClick={() =>
-                                    void command("SUBMIT_DISTRICT")
-                                  }
-                                >
-                                  <Send size={17} />
-                                  ส่งเขตตรวจ
-                                </button>
-                              )}
-                              {pending && (
+                          </>
+                        )}
+                        {owner && (
+                          <button
+                            form="work-form"
+                            className="primary-button"
+                            disabled={busy || readonly}
+                          >
+                            <Save size={17} />
+                            {busy ? "กำลังดำเนินการ" : "บันทึกฉบับร่าง"}
+                          </button>
+                        )}
+                        {selected && (
+                          <>
+                            <a
+                              className="secondary-button"
+                              href={`/works/${selected.id}?preview=1`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <Eye size={17} />
+                              ดูฉบับบันทึกล่าสุด
+                            </a>
+                            <button
+                              className="secondary-button"
+                              onClick={() => void copyLink(true)}
+                            >
+                              <Copy size={17} />
+                              คัดลอกลิงก์ส่งตรวจ
+                            </button>
+                            {owner && (
+                              <>
                                 <button
                                   className="secondary-button"
+                                  disabled={
+                                    busy ||
+                                    dirty ||
+                                    selected.approvalStatus !==
+                                      "DISTRICT_APPROVED"
+                                  }
+                                  title={
+                                    selected.approvalStatus ===
+                                    "DISTRICT_APPROVED"
+                                      ? "เผยแพร่รุ่นที่โรงเรียนและเขตรับรองแล้ว"
+                                      : "ต้องผ่านโรงเรียนและเขตก่อนเผยแพร่"
+                                  }
+                                  onClick={() => void command("PUBLISH")}
+                                >
+                                  <Globe2 size={17} />
+                                  {selected.isPublic
+                                    ? "อัปเดตหน้าเผยแพร่"
+                                    : "เผยแพร่หน้าเว็บไซต์"}
+                                </button>
+                                {selected.approvalStatus !==
+                                  "DISTRICT_APPROVED" && (
+                                  <p className="muted">
+                                    รอรับรองจากโรงเรียนและเขตก่อนเผยแพร่สาธารณะ
+                                  </p>
+                                )}
+                                {selected.isPublic && (
+                                  <>
+                                    <a
+                                      className="text-link"
+                                      href={`/works/${selected.id}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                    >
+                                      <Eye size={17} />
+                                      เปิดหน้าเผยแพร่
+                                    </a>
+                                    <button
+                                      className="text-link"
+                                      onClick={() => void copyLink(false)}
+                                    >
+                                      <Copy size={17} />
+                                      คัดลอกลิงก์สาธารณะ
+                                    </button>
+                                    <button
+                                      className="text-link danger-text"
+                                      disabled={busy || dirty}
+                                      onClick={() => void command("UNPUBLISH")}
+                                    >
+                                      ปิดการเผยแพร่
+                                    </button>
+                                  </>
+                                )}
+                                {["DRAFT", "RETURNED", "REJECTED"].includes(
+                                  selected.approvalStatus,
+                                ) && (
+                                  <button
+                                    className="primary-button"
+                                    disabled={busy || dirty}
+                                    onClick={() =>
+                                      void command("SUBMIT_SCHOOL")
+                                    }
+                                  >
+                                    <Send size={17} />
+                                    {isDistrictOffice(
+                                      selected.content.schoolName,
+                                    )
+                                      ? "ส่งหน่วยงานตรวจ"
+                                      : "ส่งโรงเรียนตรวจ"}
+                                  </button>
+                                )}
+                                {selected.approvalStatus ===
+                                  "SCHOOL_APPROVED" && (
+                                  <button
+                                    className="primary-button"
+                                    disabled={busy || dirty}
+                                    onClick={() =>
+                                      void command("SUBMIT_DISTRICT")
+                                    }
+                                  >
+                                    <Send size={17} />
+                                    ส่งเขตตรวจ
+                                  </button>
+                                )}
+                                {pending && (
+                                  <button
+                                    className="secondary-button"
+                                    disabled={busy}
+                                    onClick={() => void command("WITHDRAW")}
+                                  >
+                                    <RotateCcw size={17} />
+                                    ถอนคำขอตรวจ
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            {!owner && pending && (
+                              <div className="review-actions">
+                                <label>
+                                  ความคิดเห็นผู้ตรวจ
+                                  <textarea
+                                    rows={4}
+                                    maxLength={2000}
+                                    value={comment}
+                                    onChange={(e) => setComment(e.target.value)}
+                                  />
+                                </label>
+                                <button
+                                  className="primary-button"
                                   disabled={busy}
-                                  onClick={() => void command("WITHDRAW")}
+                                  onClick={() => void command("APPROVE")}
+                                >
+                                  <Check size={17} />
+                                  รับรองผลงาน
+                                </button>
+                                <button
+                                  className="secondary-button"
+                                  disabled={busy || !comment.trim()}
+                                  onClick={() => void command("RETURN")}
                                 >
                                   <RotateCcw size={17} />
-                                  ถอนคำขอตรวจ
+                                  ส่งกลับแก้ไข
                                 </button>
-                              )}
-                            </>
-                          )}
-                          {!owner && pending && (
-                            <div className="review-actions">
-                              <label>
-                                ความคิดเห็นผู้ตรวจ
-                                <textarea
-                                  rows={4}
-                                  maxLength={2000}
-                                  value={comment}
-                                  onChange={(e) => setComment(e.target.value)}
-                                />
-                              </label>
-                              <button
-                                className="primary-button"
-                                disabled={busy}
-                                onClick={() => void command("APPROVE")}
-                              >
-                                <Check size={17} />
-                                รับรองผลงาน
-                              </button>
-                              <button
-                                className="secondary-button"
-                                disabled={busy || !comment.trim()}
-                                onClick={() => void command("RETURN")}
-                              >
-                                <RotateCcw size={17} />
-                                ส่งกลับแก้ไข
-                              </button>
-                              <button
-                                className="text-link danger-text"
-                                disabled={busy || !comment.trim()}
-                                onClick={() => void command("REJECT")}
-                              >
-                                <X size={17} />
-                                ไม่รับรอง
-                              </button>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </aside>
+                                <button
+                                  className="text-link danger-text"
+                                  disabled={busy || !comment.trim()}
+                                  onClick={() => void command("REJECT")}
+                                >
+                                  <X size={17} />
+                                  ไม่รับรอง
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </aside>
+                    )}
                   </div>
                 </>
               )}

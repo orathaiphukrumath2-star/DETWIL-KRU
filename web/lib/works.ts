@@ -94,6 +94,11 @@ export type WorkContent = {
   schoolName: string;
   attachments: Attachment[];
   sections?: WorkSection[];
+  // "own": the owner already has a complete website and gives its link. Older works have no value: "system".
+  siteMode?: "system" | "own";
+  siteUrl?: string;
+  // What the owner confirms their website holds: PLAN, MEDIA, STUDENT, EVIDENCE.
+  siteParts?: string[];
   themeCode?: string;
   colorCode?: string;
 };

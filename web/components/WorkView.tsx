@@ -1,17 +1,28 @@
 import {
+  ArrowUpRight,
   BadgeCheck,
+  BookOpenText,
   Building2,
+  CalendarDays,
+  CircleCheck,
   EyeOff,
-  ListOrdered,
+  Files,
+  Globe,
+  GraduationCap,
+  LibraryBig,
+  Lightbulb,
   School,
   ShieldCheck,
+  Sparkles,
+  Target,
   UserRound,
 } from "lucide-react";
 import {
+  activityGroup,
   approvalLabel,
   categoryLabelsFor,
   isDistrictOffice,
-  subjectTags,
+  typeLabels,
   type Work,
 } from "@/lib/works";
 import type { CSSProperties } from "react";
@@ -19,14 +30,17 @@ import {
   lockedSections,
   pageSections,
   presentation,
+  safeLink,
   viewerGroups,
 } from "@/lib/presentation";
+import { embedOf, linkHost } from "@/lib/embed";
 import { isGalleryItem } from "@/lib/viewer";
+import { coverIconsFor, sectionArt } from "@/components/workArt";
 import { AttachmentViewer } from "@/components/AttachmentViewer";
 import { PhotoGallery } from "@/components/PhotoGallery";
 
-// The work website is generated from the attached files: one section per file group,
-// in the teacher's chosen order, with an automatic table of contents.
+// The work website: built from the attached files in the owner's order,
+// or a front page that leads to the website the owner already made.
 export function WorkView({
   work,
   preview = false,
@@ -37,12 +51,48 @@ export function WorkView({
   const c = work.content;
   const style = presentation(c.themeCode, c.colorCode);
   const district = isDistrictOffice(c.schoolName);
+  const ownSite = c.siteMode === "own";
+  const labels = categoryLabelsFor(c.schoolName);
   const sections = pageSections(
     c,
     preview,
-    categoryLabelsFor(c.schoolName),
-    district ? [] : lockedSections,
+    labels,
+    district || ownSite ? [] : lockedSections,
   );
+  const [MainIcon, ...smallIcons] = coverIconsFor(c.subjectGroup, district);
+  // The learning area comes before the subject.
+  const facts = [
+    {
+      label: "กลุ่มสาระการเรียนรู้",
+      value: c.subjectGroup,
+      icon: LibraryBig,
+      tone: "tone-blue",
+    },
+    {
+      label: district
+        ? "เรื่อง / งานที่เกี่ยวข้อง"
+        : c.subjectGroup === activityGroup
+          ? "กิจกรรม"
+          : "รายวิชา",
+      value: c.subject === c.subjectGroup ? "" : c.subject,
+      icon: BookOpenText,
+      tone: "tone-violet",
+    },
+    {
+      label: "ระดับชั้น",
+      value: c.gradeLevel,
+      icon: GraduationCap,
+      tone: "tone-amber",
+    },
+    {
+      label: "ปีการศึกษา",
+      value: c.academicYear,
+      icon: CalendarDays,
+      tone: "tone-teal",
+    },
+  ].filter((fact) => fact.value);
+  const [start, middle, end] = style.color.cover;
+
   return (
     <article
       className={`work-document theme-${style.theme.code}`}
@@ -50,12 +100,24 @@ export function WorkView({
         {
           "--work-accent": style.color.color,
           "--work-tint": style.color.tint,
+          "--cover-1": start,
+          "--cover-2": middle,
+          "--cover-3": end,
         } as CSSProperties
       }
     >
       <header className="work-cover">
+        <div className="cover-shapes" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
         <div className="work-cover-top">
-          <span className="work-eyebrow">DETWIL / ผลงานการจัดการเรียนรู้</span>
+          <span className="work-eyebrow">
+            <Sparkles size={15} aria-hidden="true" />
+            {typeLabels[c.workType] || "ผลงานการจัดการเรียนรู้"}
+          </span>
           <img
             src="/images/agency-logos.png"
             alt="ตราหน่วยงาน สพม.หนองคาย"
@@ -63,116 +125,259 @@ export function WorkView({
             height={72}
           />
         </div>
-        <h1>{c.title}</h1>
-        <div className="work-byline">
-          <span>
-            <UserRound size={16} />
-            {c.authorName}
-          </span>
-          <span>
-            {district ? <Building2 size={16} /> : <School size={16} />}
-            {c.schoolName}
-          </span>
+        <div className="work-cover-main">
+          <div>
+            <h1>{c.title || "ชื่อชุดผลงาน"}</h1>
+            <div className="work-byline">
+              <span>
+                <UserRound size={16} aria-hidden="true" />
+                {c.authorName}
+              </span>
+              <span>
+                {district ? (
+                  <Building2 size={16} aria-hidden="true" />
+                ) : (
+                  <School size={16} aria-hidden="true" />
+                )}
+                {c.schoolName}
+              </span>
+              <span className="work-approval">
+                <BadgeCheck size={16} aria-hidden="true" />
+                {approvalLabel(work.approvalStatus, c.schoolName)}
+              </span>
+            </div>
+          </div>
+          <div className="cover-art" aria-hidden="true">
+            <span className="cover-art-main">
+              <MainIcon size={76} strokeWidth={1.6} />
+            </span>
+            {smallIcons.map((Icon, index) => (
+              <span key={index} className="cover-art-small">
+                <Icon size={26} strokeWidth={2} />
+              </span>
+            ))}
+          </div>
         </div>
-        <div className="work-tags">
-          {subjectTags(c).map((tag) => (
-            <span key={tag}>{tag}</span>
-          ))}
-          <span>ปีการศึกษา {c.academicYear}</span>
-          <span className="approval-badge">
-            <BadgeCheck size={15} />
-            {approvalLabel(work.approvalStatus, c.schoolName)}
-          </span>
-        </div>
+        <svg
+          className="cover-wave"
+          viewBox="0 0 1200 70"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path d="M0 44C150 4 320 4 520 32s420 40 680-10v48H0Z" />
+        </svg>
       </header>
       {preview && (
         <div className="preview-banner">
-          <ShieldCheck size={18} />
-          ฉบับสำหรับผู้จัดทำและผู้ตรวจ · รวมไฟล์และหัวข้อที่ไม่เผยแพร่สาธารณะ
+          <ShieldCheck size={18} aria-hidden="true" />
+          {ownSite
+            ? "ฉบับสำหรับผู้จัดทำและผู้ตรวจ · ผู้ตรวจกรุณาเปิดเว็บไซต์ของผู้จัดทำเพื่อตรวจเนื้อหา"
+            : "ฉบับสำหรับผู้จัดทำและผู้ตรวจ · รวมไฟล์และหัวข้อที่ไม่เผยแพร่สาธารณะ"}
         </div>
       )}
+      <dl className="work-facts">
+        {facts.map(({ label, value, icon: Icon, tone }) => (
+          <div key={label} className={tone}>
+            <span className="work-tile">
+              <Icon size={20} aria-hidden="true" />
+            </span>
+            <div>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          </div>
+        ))}
+      </dl>
+      {ownSite && <OwnWebsite work={work} labels={labels} />}
       {sections.length > 1 && (
         <nav className="work-toc" aria-label="สารบัญ">
-          <strong>
-            <ListOrdered size={17} /> สารบัญ
-          </strong>
-          <ol>
-            {sections.map((section) => (
-              <li key={section.category}>
-                <a href={`#section-${section.category}`}>{section.label}</a>
-                <span>{section.items.length} รายการ</span>
-              </li>
-            ))}
-          </ol>
+          {sections.map((section, index) => {
+            const { icon: Icon, tone } = sectionArt[section.category];
+            return (
+              <a
+                key={section.category}
+                href={`#section-${section.category}`}
+                className={tone}
+              >
+                <span className="work-tile">
+                  <Icon size={22} aria-hidden="true" />
+                </span>
+                <span>
+                  <small>ส่วนที่ {index + 1}</small>
+                  <strong>{section.label}</strong>
+                  <small>{section.items.length} รายการ</small>
+                </span>
+              </a>
+            );
+          })}
         </nav>
       )}
       <div className="work-body">
-        {c.description && (
-          <section className="document-section">
-            <h2>ภาพรวมการจัดการเรียนรู้</h2>
-            <p className="preserve-text">{c.description}</p>
-          </section>
+        {(c.description || c.objectives) && (
+          <div className="work-intro">
+            {c.description && (
+              <section className="work-note tone-teal">
+                <h2>
+                  <span className="work-tile">
+                    <Lightbulb size={20} aria-hidden="true" />
+                  </span>
+                  ภาพรวมการจัดการเรียนรู้
+                </h2>
+                <p className="preserve-text">{c.description}</p>
+              </section>
+            )}
+            {c.objectives && (
+              <section className="work-note tone-violet">
+                <h2>
+                  <span className="work-tile">
+                    <Target size={20} aria-hidden="true" />
+                  </span>
+                  วัตถุประสงค์การเรียนรู้
+                </h2>
+                <p className="preserve-text">{c.objectives}</p>
+              </section>
+            )}
+          </div>
         )}
-        {c.objectives && (
-          <section className="document-section">
-            <h2>วัตถุประสงค์การเรียนรู้</h2>
-            <p className="preserve-text">{c.objectives}</p>
-          </section>
-        )}
-        {sections.map((section, index) => (
-          <section
-            className="document-section"
-            id={`section-${section.category}`}
-            key={section.category}
-          >
-            <div className="document-section-heading">
-              <span className="section-number">
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              <h2>{section.label}</h2>
-              {section.hidden && (
-                <span className="hidden-section-badge">
-                  <EyeOff size={14} /> ซ่อนในหน้าเผยแพร่
+        {sections.map((section, index) => {
+          const { icon: Icon, tone } = sectionArt[section.category];
+          return (
+            <section
+              className={`document-section ${tone}`}
+              id={`section-${section.category}`}
+              key={section.category}
+            >
+              <div className="document-section-heading">
+                <span className="work-tile">
+                  <Icon size={26} aria-hidden="true" />
                 </span>
-              )}
-              <span>{section.items.length} รายการ</span>
-            </div>
-            <div className="viewer-list">
-              {viewerGroups(section.items, isGalleryItem).map((group) =>
-                group.gallery ? (
-                  <PhotoGallery
-                    key={group.items[0].id}
-                    workId={work.id}
-                    items={group.items}
-                    preview={preview}
-                  />
-                ) : (
-                  <AttachmentViewer
-                    key={group.items[0].id}
-                    workId={work.id}
-                    item={group.items[0]}
-                    preview={preview}
-                  />
-                ),
-              )}
-            </div>
-          </section>
-        ))}
-        {!sections.length && (
-          <section className="document-section">
-            <p className="muted">ยังไม่มีไฟล์หรือลิงก์ในชุดผลงานนี้</p>
-          </section>
+                <div>
+                  <small>ส่วนที่ {index + 1}</small>
+                  <h2>{section.label}</h2>
+                </div>
+                {section.hidden && (
+                  <span className="hidden-section-badge">
+                    <EyeOff size={14} aria-hidden="true" /> ซ่อนในหน้าเผยแพร่
+                  </span>
+                )}
+                <span className="section-count">
+                  {section.items.length} รายการ
+                </span>
+              </div>
+              <div className="viewer-list">
+                {viewerGroups(section.items, isGalleryItem).map((group) =>
+                  group.gallery ? (
+                    <PhotoGallery
+                      key={group.items[0].id}
+                      workId={work.id}
+                      items={group.items}
+                      preview={preview}
+                    />
+                  ) : (
+                    <AttachmentViewer
+                      key={group.items[0].id}
+                      workId={work.id}
+                      item={group.items[0]}
+                      preview={preview}
+                    />
+                  ),
+                )}
+              </div>
+            </section>
+          );
+        })}
+        {!sections.length && !ownSite && (
+          <div className="work-empty">
+            <Files size={40} aria-hidden="true" />
+            <strong>ยังไม่มีไฟล์หรือลิงก์ในชุดผลงานนี้</strong>
+            <p>เมื่อแนบไฟล์แล้ว เอกสาร วิดีโอ และรูปภาพจะแสดงตรงนี้</p>
+          </div>
         )}
         {c.results && (
-          <section className="document-section">
-            <h2>ผลการจัดการเรียนรู้และการสะท้อนผล</h2>
+          <section className="work-note tone-teal">
+            <h2>
+              <span className="work-tile">
+                <CircleCheck size={20} aria-hidden="true" />
+              </span>
+              ผลการจัดการเรียนรู้และการสะท้อนผล
+            </h2>
             <p className="preserve-text">{c.results}</p>
           </section>
         )}
       </div>
       <footer className="work-document-footer">
-        DETWIL · สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย
+        <strong>DETWIL</strong>
+        <span>สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย</span>
       </footer>
     </article>
+  );
+}
+
+function OwnWebsite({
+  work,
+  labels,
+}: {
+  work: Work;
+  labels: Record<string, string>;
+}) {
+  const c = work.content;
+  const href = safeLink(c.siteUrl);
+  const embed = href ? embedOf(href) : null;
+  const parts = Object.keys(sectionArt).filter((key) =>
+    c.siteParts?.includes(key),
+  );
+  return (
+    <section className="own-site">
+      {embed ? (
+        <iframe
+          className="file-frame frame-document"
+          src={embed.src}
+          title={`เว็บไซต์ผลงาน ${c.title}`}
+          loading="lazy"
+          allow="fullscreen"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      ) : (
+        <div className="site-window" aria-hidden="true">
+          <div>
+            <i />
+            <i />
+            <i />
+            <span>{linkHost(href) || "เว็บไซต์ผลงาน"}</span>
+          </div>
+          <Globe size={72} strokeWidth={1.2} />
+        </div>
+      )}
+      <div className="own-site-copy">
+        <h2>เว็บไซต์ผลงาน</h2>
+        <p>เนื้อหาทั้งหมดอยู่ในเว็บไซต์ที่ {c.authorName || "ผู้จัดทำ"} สร้างไว้</p>
+        {parts.length > 0 && (
+          <ul aria-label="เนื้อหาในเว็บไซต์ตามที่ผู้จัดทำยืนยัน">
+            {parts.map((key) => {
+              const { icon: Icon, tone } = sectionArt[key];
+              return (
+                <li key={key} className={tone}>
+                  <Icon size={17} aria-hidden="true" /> {labels[key]}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {href ? (
+          <a
+            className="own-site-button"
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            เปิดเว็บไซต์ผลงาน
+            <ArrowUpRight size={20} aria-hidden="true" />
+          </a>
+        ) : (
+          <p className="muted">ยังไม่ได้ใส่ลิงก์เว็บไซต์</p>
+        )}
+      </div>
+    </section>
   );
 }
