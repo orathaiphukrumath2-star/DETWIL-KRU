@@ -306,7 +306,7 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
 .chart-empty-message { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #b0bec4; gap: 7px; padding: 8px; }
 .chart-empty-message strong { font-size: 11px; color: #8d9da4; font-weight: 500; background: white; padding: 0 8px; }
 .chart-empty-message > span { font-size: 9px; }
-.chart-labels { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; border-top: 1px solid #e8edef; padding-top: 14px; }
+.chart-labels { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid #e8edef; padding-top: 14px; }
 .chart-labels > span { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 9px; color: #8b9ca3; white-space: nowrap; }
 .legend-dot { width: 5px; height: 5px; border-radius: 2px; background: var(--accent); flex-shrink: 0; }
 .workflow-list { list-style: none; padding: 0; margin: 16px 0 11px; }
@@ -318,7 +318,7 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
 .workflow-list li > div > span { display: block; font-size: 10px; color: #98a7ae; margin-top: 1px; }
 .workflow-value { font-family: var(--font-head); color: #acb8be; font-size: 20px; }
 .quiet-note { font-size: 10px; display: flex; align-items: center; gap: 7px; color: #94a6ad; padding-top: 11px; border-top: 1px solid #f0f3f4; }
-.work-type-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--border); margin-bottom: 15px; }
+.work-type-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--border); margin-bottom: 15px; }
 .work-type-button { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 11px 8px 14px; display: flex; align-items: center; gap: 9px; text-align: left; min-width: 0; color: #6a828b; font-size: 11px; }
 .work-type-button > svg:first-child { color: var(--accent); }
 .work-type-button > span { flex: 1; }
@@ -411,6 +411,7 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
   .workflow-list strong { font-size: 11px; }
   .workflow-list li > div > span { font-size: 9px; }
   .work-type-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work-type-list .work-type-button:last-child { grid-column: 1 / -1; }
   .objectives-grid { gap: 23px; padding: 22px; }
   .objective-item { gap: 11px; }
   .objective-icon { width: 33px; height: 33px; }

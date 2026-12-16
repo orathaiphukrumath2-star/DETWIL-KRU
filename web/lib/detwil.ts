@@ -25,7 +25,6 @@ export const moduleMap = [
   { key: "teacher-site", title: "เว็บไซต์ครู", color: "blue", status: "รอโครงข้อมูลครู" },
   { key: "media", title: "คลังสื่อและนวัตกรรม", color: "teal", status: "พร้อมเชื่อม MEDIA" },
   { key: "lesson", title: "แผนการจัดการเรียนรู้", color: "purple", status: "พร้อมเชื่อม LESSON_PLANS" },
-  { key: "obec", title: "OBEC Content Center", color: "orange", status: "พร้อมเชื่อม OBEC_USAGE" },
   { key: "research", title: "งานวิจัย", color: "red", status: "พร้อมเชื่อม RESEARCH" },
   { key: "certificate", title: "เกียรติบัตรและเอกสารรับรอง", color: "gold", status: "รอ Canvas Engine" },
 ] as const;

@@ -20,7 +20,6 @@ import {
   LayoutDashboard,
   LibraryBig,
   Menu,
-  MonitorPlay,
   RotateCcw,
   School,
   Search,
@@ -58,13 +57,6 @@ const workTypes = [
     color: "violet",
   },
   {
-    key: "obec",
-    label: "OBEC Content Center",
-    shortLabel: "OBEC",
-    icon: MonitorPlay,
-    color: "amber",
-  },
-  {
     key: "research",
     label: "งานวิจัยเพื่อพัฒนาการเรียนรู้",
     shortLabel: "งานวิจัย",
@@ -77,7 +69,7 @@ const objectives = [
   {
     icon: BookOpen,
     title: "พัฒนาสื่อและนวัตกรรมการเรียนรู้",
-    text: "ส่งเสริมการสร้างและใช้สื่อ แผนการจัดการเรียนรู้ และ OBEC Content Center เพื่อพัฒนาคุณภาพผู้เรียน",
+    text: "ส่งเสริมการสร้างและใช้สื่อ นวัตกรรม และแผนการจัดการเรียนรู้ เพื่อพัฒนาคุณภาพผู้เรียน",
     color: "teal",
   },
   {

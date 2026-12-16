@@ -28,7 +28,6 @@ export const categoryLabels: Record<string, string> = {
 export const typeLabels: Record<string, string> = {
   lesson: "แผนการเรียนรู้",
   media: "สื่อและนวัตกรรม",
-  obec: "OBEC Content Center",
   research: "งานวิจัย",
 };
 export type Attachment = {

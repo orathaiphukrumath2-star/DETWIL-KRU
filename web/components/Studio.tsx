@@ -953,11 +953,20 @@ export function Studio() {
                             <label>
                               ประเภทผลงาน
                               <select
-                                value={content.workType}
+                                required
+                                value={
+                                  typeLabels[content.workType]
+                                    ? content.workType
+                                    : ""
+                                }
                                 onChange={(e) =>
                                   change("workType", e.target.value)
                                 }
                               >
+                                {/* An older draft may hold a type that is no longer offered. */}
+                                {!typeLabels[content.workType] && (
+                                  <option value="">เลือกประเภทผลงาน</option>
+                                )}
                                 {Object.entries(typeLabels).map(
                                   ([key, label]) => (
                                     <option key={key} value={key}>
