@@ -772,7 +772,8 @@ select {
   letter-spacing: -0.025em;
   text-shadow: 0 4px 0 rgba(4, 47, 38, .55), 0 12px 24px rgba(0, 0, 0, .28);
 }
-.brand-period { color: var(--sun); }
+.brand-period, .brand-hub { color: var(--sun); }
+.brand-hub { display: inline-block; }
 .system-intro h2 { color: #fff; font-weight: 600; font-size: 21px; line-height: 1.55; margin: 10px 0 8px; }
 .system-intro .english-name { color: #d1fae5; font-size: 13px; font-weight: 500; letter-spacing: .01em; }
 .intro-context {

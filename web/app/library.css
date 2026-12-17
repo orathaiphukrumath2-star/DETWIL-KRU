@@ -116,7 +116,7 @@
 @media (max-width: 760px) {
   .library-bar { gap: 10px; padding: 10px 16px; }
   .library-brand img { width: 68px; height: 38px; }
-  .library-brand strong { font-size: 18px; }
+  .library-brand strong { font-size: 18px; white-space: nowrap; }
   .library-bar nav { gap: 6px; }
   .library-bar nav a:not(.primary-button) { justify-content: center; min-width: 44px; }
   .library-bar nav a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -185,4 +185,8 @@
   .participation-table td[data-label="ร้อยละ"]::before { display: none; }
   .participation-rate { flex: 1; min-width: 0; }
   .participation-save { margin: 20px -18px -18px; padding: 14px 18px; }
+}
+/* On a phone the bar keeps only SPMNK; the rest of the name stays for screen readers. */
+@media (max-width: 560px) {
+  .library-brand strong span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }

@@ -1,7 +1,8 @@
 export const detwilProject = {
+  // Internal name the website and Apps Script use to recognise each other; people see the names below.
   shortName: "DETWIL",
-  nameTh: "DETWIL: ระบบนิเวศดิจิทัลเพื่อพัฒนาผลงานครูและนวัตกรรมการเรียนรู้",
-  nameEn: "Digital Ecosystem for Teacher Works and Learning Innovation",
+  nameTh: "ศูนย์สื่อและนวัตกรรมการเรียนรู้ สพม.หนองคาย",
+  nameEn: "SPMNK Innovation Hub",
   ownerAgency: "สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย",
   schoolCount: 31,
   districtOffice: "สพม.หนองคาย",

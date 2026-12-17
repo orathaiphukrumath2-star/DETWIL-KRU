@@ -429,7 +429,7 @@ export function WorkView({
         )}
       </div>
       <footer className="work-document-footer">
-        <strong>DETWIL</strong>
+        <strong>SPMNK Innovation Hub</strong>
         <span>สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย</span>
       </footer>
     </article>

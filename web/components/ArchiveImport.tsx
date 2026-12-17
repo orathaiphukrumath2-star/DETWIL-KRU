@@ -160,7 +160,9 @@ export function ArchiveImport() {
       });
       setChosen(null);
       await load();
-      setNotice(`นำเข้า ${result.imported} ผลงานแล้ว ดูได้ในคลังดิจิทัลโรงเรียน`);
+      setNotice(
+        `นำเข้า ${result.imported} ผลงานแล้ว ดูได้ในคลังสื่อและนวัตกรรมโรงเรียน`,
+      );
     });
   }
 

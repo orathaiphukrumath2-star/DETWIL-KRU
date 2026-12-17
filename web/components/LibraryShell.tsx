@@ -19,16 +19,18 @@ export function LibraryShell({ children }: { children: ReactNode }) {
             width={86}
             height={48}
           />
-          <strong>DETWIL</strong>
+          <strong>
+            SPMNK<span> Innovation Hub</span>
+          </strong>
         </Link>
-        <nav aria-label="เมนูคลังผลงาน">
+        <nav aria-label="เมนูคลังสื่อและนวัตกรรม">
           <Link href="/">
             <House size={17} aria-hidden="true" />
             <span>หน้าหลัก</span>
           </Link>
           <Link href="/schools">
             <School size={17} aria-hidden="true" />
-            <span>คลังโรงเรียน</span>
+            <span>คลังสื่อและนวัตกรรมโรงเรียน</span>
           </Link>
           <Link href="/studio" className="primary-button">
             <BookOpen size={16} aria-hidden="true" />

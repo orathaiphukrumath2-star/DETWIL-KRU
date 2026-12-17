@@ -49,8 +49,8 @@ import {
 const navigation = [
   { id: "overview", label: "หน้าหลัก", icon: LayoutDashboard },
   { id: "dashboard", label: "ภาพรวมผลงาน", icon: ChartColumn },
-  { id: "works", label: "คลังผลงาน", icon: LibraryBig },
-  { id: "schools", label: "คลังโรงเรียน", icon: School },
+  { id: "works", label: "คลังสื่อและนวัตกรรม", icon: LibraryBig },
+  { id: "schools", label: "คลังสื่อและนวัตกรรมโรงเรียน", icon: School },
   { id: "objectives", label: "วัตถุประสงค์", icon: Target },
 ];
 
@@ -69,7 +69,7 @@ const objectives = [
   },
   {
     icon: ShieldCheck,
-    title: "สร้างคลังผลงานที่มีคุณภาพ",
+    title: "สร้างคลังสื่อและนวัตกรรมที่มีคุณภาพ",
     text: "รวบรวม ตรวจสอบ และรับรองผลงานจากระดับครู สถานศึกษา สู่คลังระดับเขตพื้นที่การศึกษา",
     color: "blue",
   },
@@ -268,7 +268,7 @@ export function Dashboard({
             href="#overview"
             onClick={() => setMenuOpen(false)}
           >
-            DETWIL<span>ผลงานครูและนวัตกรรมการเรียนรู้</span>
+            SPMNK<span>ศูนย์สื่อและนวัตกรรมการเรียนรู้</span>
           </a>
         </div>
         <p className="nav-caption">พื้นที่การเรียนรู้ร่วมกัน</p>
@@ -342,21 +342,20 @@ export function Dashboard({
                 สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย
               </div>
               <h1 id="system-name">
-                DETWIL<span className="brand-period">.</span>
+                SPMNK <span className="brand-hub">Innovation Hub</span>
               </h1>
               <h2>
-                ระบบนิเวศดิจิทัลเพื่อพัฒนาผลงานครู
+                ศูนย์สื่อและนวัตกรรมการเรียนรู้
                 <br className="desktop-break" />
-                และนวัตกรรมการเรียนรู้
+                สพม.หนองคาย
               </h2>
-              <p className="english-name">{detwilProject.nameEn}</p>
             </div>
             <div className="intro-context">
               <span className="context-label">
                 จากห้องเรียน สู่การเรียนรู้ร่วมกัน
               </span>
               <p>
-                เชื่อมโยงผลงานครู คลังสถานศึกษา
+                เชื่อมโยงผลงานครู คลังสื่อและนวัตกรรมโรงเรียน
                 <br className="desktop-break" />
                 และคลังระดับเขตพื้นที่ เพื่อพัฒนาคุณภาพการศึกษา
               </p>
@@ -525,13 +524,13 @@ export function Dashboard({
                       color: "teal",
                     },
                     {
-                      title: "คลังสถานศึกษา",
+                      title: "คลังสื่อและนวัตกรรมโรงเรียน",
                       detail: "ตรวจสอบและรับรองโดยโรงเรียน",
                       icon: School,
                       color: "blue",
                     },
                     {
-                      title: "คลังระดับเขตพื้นที่",
+                      title: "คลังสื่อและนวัตกรรม",
                       detail: "รับรองและเผยแพร่ระดับเขต",
                       icon: Award,
                       color: "amber",
@@ -573,7 +572,7 @@ export function Dashboard({
             <div className="section-heading">
               <div>
                 <span className="section-kicker">LEARNING REPOSITORY</span>
-                <h2 id="works-title">คลังผลงานและนวัตกรรมการเรียนรู้</h2>
+                <h2 id="works-title">คลังสื่อและนวัตกรรม</h2>
               </div>
               <Link href="/studio" className="text-link">
                 <BookOpen size={17} />
@@ -669,7 +668,7 @@ export function Dashboard({
                             icon={filtered ? Search : LibraryBig}
                             title={
                               loading
-                                ? "กำลังโหลดคลังผลงาน"
+                                ? "กำลังโหลดคลังสื่อและนวัตกรรม"
                                 : dataError
                                   ? "ยังโหลดข้อมูลผลงานไม่ได้"
                                   : filtered
@@ -753,7 +752,7 @@ export function Dashboard({
             <div className="section-heading">
               <div>
                 <span className="section-kicker">SCHOOL LIBRARY</span>
-                <h2 id="schools-title">คลังดิจิทัลโรงเรียน</h2>
+                <h2 id="schools-title">คลังสื่อและนวัตกรรมโรงเรียน</h2>
               </div>
               <Link href="/schools" className="secondary-button">
                 <School size={17} aria-hidden="true" />
@@ -838,7 +837,7 @@ export function Dashboard({
           </section>
           <footer className="page-footer">
             <div>
-              <strong>DETWIL</strong>
+              <strong>SPMNK Innovation Hub</strong>
               <span>{detwilProject.ownerAgency}</span>
             </div>
             <DeveloperCredit />

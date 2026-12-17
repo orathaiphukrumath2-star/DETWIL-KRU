@@ -19,7 +19,7 @@ export function DeveloperCredit() {
 export function SiteFooter() {
   return (
     <footer className="studio-footer">
-      <p>DETWIL · {detwilProject.ownerAgency}</p>
+      <p>SPMNK Innovation Hub · {detwilProject.ownerAgency}</p>
       <DeveloperCredit />
     </footer>
   );

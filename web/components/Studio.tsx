@@ -807,13 +807,13 @@ export function Studio() {
         : []),
       {
         id: "repository",
-        label: "คลังผลงานที่เผยแพร่",
+        label: "คลังสื่อและนวัตกรรม",
         icon: LibraryBig,
         href: "/#works",
       },
       {
         id: "schools",
-        label: "คลังดิจิทัลโรงเรียน",
+        label: "คลังสื่อและนวัตกรรมโรงเรียน",
         icon: SchoolIcon,
         href: "/schools",
       },
@@ -872,7 +872,7 @@ export function Studio() {
         ) : (
           <header className="studio-topbar">
             <Link href="/" className="studio-brand">
-              DETWIL<span>พื้นที่จัดการผลงาน</span>
+              SPMNK<span>พื้นที่จัดการผลงาน</span>
             </Link>
             <div className="studio-account">
               <Link href="/" className="text-link">

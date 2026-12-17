@@ -29,8 +29,8 @@ const displayFont = Prompt({
 });
 
 export const metadata: Metadata = {
-  title: "DETWIL | ผลงานครูและนวัตกรรมการเรียนรู้ สพม.หนองคาย",
-  description: "ระบบนิเวศดิจิทัลเพื่อพัฒนาผลงานครูและนวัตกรรมการเรียนรู้ สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย",
+  title: "SPMNK Innovation Hub | ศูนย์สื่อและนวัตกรรมการเรียนรู้ สพม.หนองคาย",
+  description: "ศูนย์สื่อและนวัตกรรมการเรียนรู้ สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย",
 };
 
 export default function RootLayout({

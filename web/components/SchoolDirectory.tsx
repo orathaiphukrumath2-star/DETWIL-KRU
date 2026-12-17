@@ -50,7 +50,7 @@ export function SchoolDirectory() {
     <>
       <section className="library-hero">
         <div>
-          <h1>คลังดิจิทัลโรงเรียน</h1>
+          <h1>คลังสื่อและนวัตกรรมโรงเรียน</h1>
           <p>
             รวมผลงานครูแยกตามโรงเรียนในสังกัด สพม.หนองคาย เลือกโรงเรียนเพื่อดูผลงานทั้งหมด
           </p>
@@ -113,7 +113,7 @@ export function SchoolDirectory() {
         ) : !library ? (
           <div className="library-empty">
             <LoaderCircle className="spin" size={30} aria-hidden="true" />
-            <strong>กำลังโหลดคลังโรงเรียน</strong>
+            <strong>กำลังโหลดคลังสื่อและนวัตกรรมโรงเรียน</strong>
           </div>
         ) : (
           <div className={loading ? "library-refreshing" : ""}>

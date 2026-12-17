@@ -1,6 +1,8 @@
 import { LibraryShell } from "@/components/LibraryShell";
 import { SchoolWorks } from "@/components/SchoolWorks";
-export const metadata = { title: "คลังผลงานโรงเรียน | DETWIL" };
+export const metadata = {
+  title: "คลังสื่อและนวัตกรรมโรงเรียน | SPMNK Innovation Hub",
+};
 export default async function SchoolPage({
   params,
 }: {

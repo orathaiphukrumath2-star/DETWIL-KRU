@@ -8,7 +8,7 @@ import type { Work } from "@/lib/works";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 export const metadata = {
-  title: "ผลงานการจัดการเรียนรู้ | DETWIL",
+  title: "ผลงานการจัดการเรียนรู้ | SPMNK Innovation Hub",
   robots: { index: false, follow: false },
 };
 export default async function PublicWorkPage({
@@ -31,7 +31,7 @@ export default async function PublicWorkPage({
     if (error instanceof WorkApiError && error.code === "NOT_FOUND") notFound();
     return (
       <main className="studio-container">
-        <Link href="/">DETWIL</Link>
+        <Link href="/">SPMNK Innovation Hub</Link>
         <div className="studio-empty">
           <LockKeyhole size={32} />
           <h1>
@@ -59,7 +59,7 @@ export default async function PublicWorkPage({
       <nav className="document-nav">
         <Link href="/">
           <ArrowLeft size={17} />
-          คลังผลงาน DETWIL
+          คลังสื่อและนวัตกรรม
         </Link>
         {preview && (
           <Link href={`/studio?id=${encodeURIComponent(id)}`}>

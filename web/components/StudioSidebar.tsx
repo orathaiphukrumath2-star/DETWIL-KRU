@@ -56,7 +56,7 @@ export function StudioSidebar({
         </button>
         <div className="sidebar-brand">
           <Link className="brand-name" href="/">
-            DETWIL<span>พื้นที่จัดการผลงาน</span>
+            SPMNK<span>พื้นที่จัดการผลงาน</span>
           </Link>
         </div>
         <div className="sidebar-user">

@@ -162,7 +162,7 @@ export function Registration() {
     <div className="studio-shell">
       <header className="studio-topbar">
         <Link href="/" className="studio-brand">
-          DETWIL<span>สมาชิกและผลงานครู</span>
+          SPMNK<span>สมาชิกและผลงานครู</span>
         </Link>
         <Link className="text-link" href="/studio">
           <ArrowLeft size={17} />
@@ -178,7 +178,7 @@ export function Registration() {
             alt="ตราหน่วยงาน สพม.หนองคาย"
           />
           <div>
-            <span className="section-kicker">DETWIL MEMBERSHIP</span>
+            <span className="section-kicker">SPMNK INNOVATION HUB</span>
             <h1>สมัครสมาชิก</h1>
           </div>
         </div>
