@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BookOpen, House, School } from "lucide-react";
+import { House, LogIn, School } from "lucide-react";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/DeveloperCredit";
 
@@ -33,8 +33,8 @@ export function LibraryShell({ children }: { children: ReactNode }) {
             <span>คลังสื่อและนวัตกรรมโรงเรียน</span>
           </Link>
           <Link href="/studio" className="primary-button">
-            <BookOpen size={16} aria-hidden="true" />
-            <span>จัดการชุดผลงาน</span>
+            <LogIn size={16} aria-hidden="true" />
+            <span>เข้าสู่ระบบ / สมัครสมาชิก</span>
           </Link>
         </nav>
       </header>

@@ -46,6 +46,7 @@ import {
   currentAcademicYear,
   isDistrictOffice,
   isFileOnly,
+  roleLabels,
   semesterLabels,
   subjectGroups,
   subjectTags,
@@ -103,6 +104,12 @@ import {
 } from "@/lib/fileClient";
 
 const maxAttachments = 20;
+// Who does what, in the order a work moves. Shown beside the sign-in form, so everyone sees their own part.
+const loginRoles = [
+  { role: "TEACHER", duty: "สมัคร สร้าง และเผยแพร่ชุดผลงาน", icon: BookOpen },
+  { role: "SCHOOL_ADMIN", duty: "ตรวจและรับรองระดับโรงเรียน", icon: SchoolIcon },
+  { role: "SUPERVISOR", duty: "ตรวจและรับรองระดับเขต", icon: ShieldCheck },
+];
 const blankContent = (): WorkContent => ({
   title: "",
   subjectGroup: "",
@@ -926,19 +933,20 @@ export function Studio() {
                   width="260"
                   height="146"
                 />
-                <span className="section-kicker">TEACHING PORTFOLIO</span>
-                <h1>ชุดผลงานการจัดการเรียนรู้</h1>
-                <p>แผนการสอน · สื่อที่ใช้ตามแผน · ผลงานผู้เรียน</p>
-                <div className="login-workflow">
-                  <BookOpen size={22} />
-                  <span>ครู</span>
-                  <span>→</span>
-                  <SchoolIcon size={22} />
-                  <span>โรงเรียน</span>
-                  <span>→</span>
-                  <ShieldCheck size={22} />
-                  <span>เขตพื้นที่</span>
-                </div>
+                <span className="section-kicker">SPMNK INNOVATION HUB</span>
+                <h1>พื้นที่ทำงานของสมาชิก</h1>
+                <p>ครูสมัครและสร้างชุดผลงาน แต่ละบทบาททำหน้าที่ตามลำดับ</p>
+                <ol className="login-roles">
+                  {loginRoles.map(({ role, duty, icon: Icon }) => (
+                    <li key={role}>
+                      <Icon size={22} aria-hidden="true" />
+                      <span>
+                        <strong>{roleLabels[role]}</strong>
+                        {duty}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
               </section>
               <section className="login-form" aria-labelledby="login-title">
                 <span className="login-badge">

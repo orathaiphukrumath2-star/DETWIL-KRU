@@ -10,6 +10,7 @@ import {
   BadgeCheck,
   BookOpen,
   Building2,
+  LogIn,
   ChartColumn,
   CircleCheck,
   FileCheck2,
@@ -322,8 +323,8 @@ export function Dashboard({
             <span className="topbar-title">ภาพรวมการพัฒนาผลงานครู</span>
           </div>
           <Link href="/studio" className="primary-button">
-            <BookOpen size={16} />
-            จัดการชุดผลงาน
+            <LogIn size={16} />
+            เข้าสู่ระบบ / สมัครสมาชิก
           </Link>
           <div className="mobile-agency-logo">
             <AgencyLogo />

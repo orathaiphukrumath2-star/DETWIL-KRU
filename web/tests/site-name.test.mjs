@@ -32,3 +32,15 @@ test('the district library and each school library have one name each', () => {
   assert.match(home, /label: "คลังสื่อและนวัตกรรมโรงเรียน", icon/);
   assert.match(read('components/SchoolDirectory.tsx'), /<h1>คลังสื่อและนวัตกรรมโรงเรียน<\/h1>/);
 });
+
+test('the sign-in page says who creates works and who checks them', () => {
+  const studio = read('components/Studio.tsx');
+  assert.match(studio, /<h1>พื้นที่ทำงานของสมาชิก<\/h1>/);
+  assert.match(studio, /\{ role: "TEACHER", duty: "สมัคร สร้าง และเผยแพร่ชุดผลงาน"/, 'teachers sign up and create works');
+  assert.match(studio, /\{ role: "SCHOOL_ADMIN", duty: "ตรวจและรับรองระดับโรงเรียน"/, 'schools check them');
+  assert.match(studio, /\{ role: "SUPERVISOR", duty: "ตรวจและรับรองระดับเขต"/, 'the district checks them');
+  assert.match(studio, /<strong>\{roleLabels\[role\]\}<\/strong>/, 'the roles carry the names people pick in the system');
+  for (const file of ['components/Dashboard.tsx', 'components/LibraryShell.tsx']) {
+    assert.match(read(file), /<LogIn size=\{16\}[^>]*\/>\s*(<span>)?เข้าสู่ระบบ \/ สมัครสมาชิก/, `${file} button`);
+  }
+});

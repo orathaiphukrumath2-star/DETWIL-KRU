@@ -62,7 +62,6 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .login-intro > img { display: block; object-fit: contain; margin: 0 0 28px -25px; }
 .login-intro h1 { margin: 10px 0; }
 .login-intro p { color: var(--muted); }
-.login-workflow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 40px; color: #24776d; font-size: 12px; }
 .login-form { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 28px; display: grid; gap: 18px; }
 .login-form > svg { color: #138c80; }
 .login-form > .text-link { font-size: 11px; }
@@ -160,7 +159,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .studio-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
   .login-layout { grid-template-columns: 1fr; gap: 28px; }
   .login-intro > img { width: 190px; height: 107px; margin: -18px 0 12px -16px; }
-  .login-workflow { margin-top: 20px; gap: 8px; }
+  .login-roles { margin-top: 18px; }
   .login-form { padding: 22px; }
   .editor-layout { grid-template-columns: 1fr; gap: 0; }
   .editor-actions { position: static; border-top: 2px solid #c9dfd8; }
@@ -1133,21 +1132,23 @@ select {
 /* Google Sign-In & Registration */
 .login-intro h1 { color: var(--green-900); font-size: 34px; }
 .login-intro p { font-size: 15px; }
-.login-workflow {
-  width: fit-content;
-  max-width: 100%;
-  padding: 12px 20px;
-  border-radius: 999px;
+.login-roles { display: grid; gap: 10px; max-width: 470px; margin: 28px 0 0; padding: 0; list-style: none; }
+.login-roles li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: 18px;
   background: #fff;
   border: 1px solid var(--card-border);
   box-shadow: var(--shadow-card);
-  color: #1f4d40;
-  font-size: 13.5px;
-  font-weight: 600;
 }
-.login-workflow > svg:nth-of-type(1) { color: #10b981; }
-.login-workflow > svg:nth-of-type(2) { color: #0ea5e9; }
-.login-workflow > svg:nth-of-type(3) { color: #8b5cf6; }
+.login-roles li > svg { flex: none; }
+.login-roles li:nth-child(1) > svg { color: #10b981; }
+.login-roles li:nth-child(2) > svg { color: #0ea5e9; }
+.login-roles li:nth-child(3) > svg { color: #8b5cf6; }
+.login-roles span { display: grid; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.login-roles strong { color: #1f4d40; font-size: 14.5px; font-weight: 700; }
 .login-form {
   position: relative;
   overflow: hidden;
