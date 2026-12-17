@@ -16,7 +16,6 @@ import {
   FlaskConical,
   Globe2,
   GraduationCap,
-  Images,
   LayoutDashboard,
   LibraryBig,
   Menu,
@@ -30,45 +29,29 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { DeveloperCredit } from "@/components/DeveloperCredit";
+import { bySubmitted, SchoolCard } from "@/components/SchoolCard";
 import { useDrawer } from "@/components/useDrawer";
+import { workTypeList } from "@/components/workTypeArt";
 import { detwilProject } from "@/lib/detwil";
+import { publicGet } from "@/lib/libraryClient";
 import {
   approvalLabel,
+  currentAcademicYear,
+  isDistrictOffice,
   subjectGroups,
   subjectTags,
+  termLabel,
+  typeLabels,
   type PublicList,
+  type SchoolLibrary,
 } from "@/lib/works";
 
 const navigation = [
   { id: "overview", label: "หน้าหลัก", icon: LayoutDashboard },
   { id: "dashboard", label: "ภาพรวมผลงาน", icon: ChartColumn },
   { id: "works", label: "คลังผลงาน", icon: LibraryBig },
-  { id: "schools", label: "สถานศึกษา", icon: School },
+  { id: "schools", label: "คลังโรงเรียน", icon: School },
   { id: "objectives", label: "วัตถุประสงค์", icon: Target },
-];
-
-const workTypes = [
-  {
-    key: "media",
-    label: "สื่อและนวัตกรรม",
-    shortLabel: "สื่อ / นวัตกรรม",
-    icon: Images,
-    color: "teal",
-  },
-  {
-    key: "lesson",
-    label: "แผนการจัดการเรียนรู้",
-    shortLabel: "แผนการเรียนรู้",
-    icon: BookOpen,
-    color: "violet",
-  },
-  {
-    key: "research",
-    label: "งานวิจัยเพื่อพัฒนาการเรียนรู้",
-    shortLabel: "งานวิจัย",
-    icon: FlaskConical,
-    color: "rose",
-  },
 ];
 
 const objectives = [
@@ -146,6 +129,8 @@ export function Dashboard({
   const [subjectGroup, setSubjectGroup] = useState("all");
   const [search, setSearch] = useState("");
   const [publicData, setPublicData] = useState<PublicList | null>(null);
+  const [library, setLibrary] = useState<SchoolLibrary | null>(null);
+  const [libraryFailed, setLibraryFailed] = useState(false);
   const [dataError, setDataError] = useState("");
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -153,6 +138,18 @@ export function Dashboard({
     academicYear === "all" ? "ทุกปีการศึกษา" : `ปีการศึกษา ${academicYear}`;
   const filtered =
     workType !== "all" || subjectGroup !== "all" || search.trim() !== "";
+  const years = [
+    ...new Set([
+      String(currentAcademicYear()),
+      ...(publicData?.years || []),
+      ...(library?.years || []),
+    ]),
+  ]
+    .sort()
+    .reverse();
+  const schools = (library?.schools || [])
+    .filter((school) => !isDistrictOffice(school.name))
+    .sort(bySubmitted);
 
   useEffect(() => {
     setPage(1);
@@ -163,20 +160,18 @@ export function Dashboard({
     setDataError("");
     const timer = window.setTimeout(async () => {
       try {
-        const query = new URLSearchParams({
-          search,
-          type: workType,
-          group: subjectGroup,
-          year: academicYear,
-          page: String(page),
-        });
-        const response = await fetch(`/api/works?${query}`, {
-          signal: controller.signal,
-        });
-        const body = await response.json();
-        if (!response.ok || !body.ok)
-          throw new Error(body?.error?.message || "ไม่สามารถโหลดคลังผลงานได้");
-        setPublicData(body.data);
+        setPublicData(
+          await publicGet<PublicList>(
+            {
+              search,
+              type: workType,
+              group: subjectGroup,
+              year: academicYear,
+              page: String(page),
+            },
+            controller.signal,
+          ),
+        );
       } catch (error) {
         if (!controller.signal.aborted) {
           setPublicData(null);
@@ -193,6 +188,19 @@ export function Dashboard({
       controller.abort();
     };
   }, [academicYear, workType, subjectGroup, search, page]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLibraryFailed(false);
+    publicGet<SchoolLibrary>(
+      { view: "schools", year: academicYear },
+      controller.signal,
+    )
+      .then(setLibrary)
+      .catch(() => {
+        if (!controller.signal.aborted) setLibraryFailed(true);
+      });
+    return () => controller.abort();
+  }, [academicYear]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -377,9 +385,11 @@ export function Dashboard({
                   aria-label="เลือกปีการศึกษา"
                 >
                   <option value="all">ทุกปีการศึกษา</option>
-                  <option value="2569">2569</option>
-                  <option value="2568">2568</option>
-                  <option value="2567">2567</option>
+                  {years.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -394,10 +404,10 @@ export function Dashboard({
                   color: "teal",
                 },
                 {
-                  label: "ครูและบุคลากร",
-                  value: null,
+                  label: "ครูที่ส่งผลงาน",
+                  value: library ? String(library.teachers) : null,
                   unit: "คน",
-                  detail: "รอข้อมูลบุคลากร",
+                  detail: "รวมทุกโรงเรียนและบุคลากรเขต",
                   icon: UsersRound,
                   color: "blue",
                 },
@@ -451,12 +461,12 @@ export function Dashboard({
                 </div>
                 {publicData && publicData.total > 0 ? (
                   <div className="distribution-bars">
-                    {workTypes.map((t) => (
+                    {workTypeList.map((t) => (
                       <div key={t.key}>
-                        <span>{t.shortLabel}</span>
+                        <span>{t.label}</span>
                         <div>
                           <i
-                            className={`tone-${t.color}`}
+                            className={`tone-${t.tone}`}
                             style={{
                               width: `${((publicData.counts[t.key] || 0) / publicData.total) * 100}%`,
                             }}
@@ -488,10 +498,10 @@ export function Dashboard({
                       <span>{periodLabel}</span>
                     </div>
                     <div className="chart-labels">
-                      {workTypes.map((item) => (
+                      {workTypeList.map((item) => (
                         <span key={item.key}>
-                          <i className={`legend-dot tone-${item.color}`} />
-                          {item.shortLabel}
+                          <i className={`legend-dot tone-${item.tone}`} />
+                          {item.label}
                         </span>
                       ))}
                     </div>
@@ -572,10 +582,10 @@ export function Dashboard({
               </Link>
             </div>
             <div className="work-type-list">
-              {workTypes.map(({ key, label, icon: Icon, color }) => (
+              {workTypeList.map(({ key, label, icon: Icon, tone }) => (
                 <button
                   key={key}
-                  className={`work-type-button tone-${color} ${workType === key ? "work-type-button--selected" : ""}`}
+                  className={`work-type-button tone-${tone} ${workType === key ? "work-type-button--selected" : ""}`}
                   onClick={() => selectWorkType(key)}
                   aria-pressed={workType === key}
                 >
@@ -618,7 +628,7 @@ export function Dashboard({
                 aria-label="กรองประเภทผลงาน"
               >
                 <option value="all">ผลงานทุกประเภท</option>
-                {workTypes.map((item) => (
+                {workTypeList.map((item) => (
                   <option key={item.key} value={item.key}>
                     {item.label}
                   </option>
@@ -688,11 +698,21 @@ export function Dashboard({
                             <ArrowUpRight size={15} />
                           </Link>
                           <small className="repository-subject">
-                            {subjectTags(work).join(" · ")}
+                            {[
+                              typeLabels[work.workType],
+                              ...subjectTags(work),
+                              termLabel(work),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </small>
                         </td>
                         <td>{work.authorName}</td>
-                        <td>{work.schoolName}</td>
+                        <td>
+                          <Link href={`/schools/${work.schoolId}`}>
+                            {work.schoolName}
+                          </Link>
+                        </td>
                         <td>
                           <span className="approval-badge">
                             {approvalLabel(work.approvalStatus, work.schoolName)}
@@ -727,21 +747,34 @@ export function Dashboard({
 
           <section
             id="schools"
-            className="schools-band"
+            className="home-schools"
             aria-labelledby="schools-title"
           >
-            <div className="school-heading-icon">
-              <School size={25} strokeWidth={1.5} aria-hidden="true" />
+            <div className="section-heading">
+              <div>
+                <span className="section-kicker">SCHOOL LIBRARY</span>
+                <h2 id="schools-title">คลังดิจิทัลโรงเรียน</h2>
+              </div>
+              <Link href="/schools" className="secondary-button">
+                <School size={17} aria-hidden="true" />
+                {schools.length
+                  ? `ดูทั้ง ${schools.length} โรงเรียน`
+                  : "ดูทุกโรงเรียน"}
+              </Link>
             </div>
-            <div className="schools-copy">
-              <h2 id="schools-title">เครือข่ายสถานศึกษา</h2>
-              <p>สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาหนองคาย</p>
-            </div>
-            <div className="school-scope">
-              <strong>31</strong>
-              <span>โรงเรียนในสังกัด</span>
-            </div>
-            <span className="school-pending">รอข้อมูลรายชื่อสถานศึกษา</span>
+            {schools.length ? (
+              <ul className="school-grid">
+                {schools.slice(0, 6).map((school) => (
+                  <SchoolCard key={school.id} school={school} />
+                ))}
+              </ul>
+            ) : (
+              <p className="home-schools-status" role="status">
+                {libraryFailed
+                  ? "ยังโหลดข้อมูลโรงเรียนไม่ได้ กดปุ่มดูทุกโรงเรียนเพื่อลองใหม่"
+                  : "กำลังโหลดข้อมูลโรงเรียน"}
+              </p>
+            )}
           </section>
 
           <section

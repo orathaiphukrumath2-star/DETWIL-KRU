@@ -94,7 +94,7 @@ function DETWIL_editableWork_(payload, user) {
 // Step 1: validate, then open a Drive resumable session. The session URI stays on the server.
 function DETWIL_uploadStart_(payload, user) {
   var work = DETWIL_editableWork_(payload, user);
-  var attachments = JSON.parse(work.ContentJson).attachments || [];
+  var attachments = DETWIL_workContent_(work).attachments || [];
   if (attachments.length >= 20 || ['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'].indexOf(payload.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหรือจำนวนหลักฐานไม่ถูกต้อง');
   var title = DETWIL_workText_(payload.title, 200, true);
   var note = DETWIL_workText_(payload.note, 500, false);
@@ -204,7 +204,7 @@ function DETWIL_readFileRange_(record, offset) {
 function DETWIL_filePreview_(payload, user, token) {
   var work = DETWIL_workRow_(payload.id);
   if (!DETWIL_canReadWork_(user, work)) DETWIL_workError_('FORBIDDEN', 'ไม่มีสิทธิ์อ่านไฟล์นี้');
-  var content = JSON.parse(work.ContentJson);
+  var content = DETWIL_workContent_(work);
   if (!content.attachments.some(function(item) { return item.fileId && item.fileId === payload.fileId; })) DETWIL_workError_('NOT_FOUND', 'ไม่พบไฟล์ในรุ่นผลงานนี้');
   var record = DETWIL_workFileRecord_(work, payload.fileId);
   var target = DETWIL_FILE_CONVERT[record.MimeType];

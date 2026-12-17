@@ -25,6 +25,7 @@ import {
   LoaderCircle,
   LockKeyhole,
   ExternalLink,
+  FileSpreadsheet,
   Palette,
   BadgeCheck,
   Clock,
@@ -42,10 +43,15 @@ import {
   activityGroup,
   approvalLabel,
   categoryLabelsFor,
+  currentAcademicYear,
   isDistrictOffice,
+  isFileOnly,
+  semesterLabels,
   subjectGroups,
   subjectTags,
+  termLabel,
   typeLabels,
+  workTypes,
   type Attachment,
   type Identity,
   type School,
@@ -54,6 +60,7 @@ import {
   type WorkList,
   type Workspace,
 } from "@/lib/works";
+import { ArchiveImport } from "@/components/ArchiveImport";
 import { MemberAdmin, MemberProfile } from "@/components/Membership";
 import { memberApi as api, MemberApiError } from "@/lib/workClient";
 import { WorkView } from "@/components/WorkView";
@@ -80,6 +87,7 @@ import {
   moveAttachment,
   moveSection,
   normalizeGrade,
+  sectionKeys,
   sectionList,
   updateWorkCounts,
   updateWorkList,
@@ -100,8 +108,9 @@ const blankContent = (): WorkContent => ({
   subjectGroup: "",
   subject: "",
   gradeLevel: "",
-  academicYear: String(new Date().getFullYear() + 543),
-  workType: "lesson",
+  semester: "",
+  academicYear: String(currentAcademicYear()),
+  workType: "",
   description: "",
   objectives: "",
   results: "",
@@ -424,7 +433,7 @@ export function Studio() {
       const result = await api<Work>("saveWork", {
         id: selected?.id,
         versionId: selected?.versionId,
-        content,
+        content: outgoing,
         includeHistory: true,
       });
       acceptWork(result, !selected);
@@ -457,7 +466,7 @@ export function Studio() {
     await perform(async () => {
       const item: Attachment = {
         id: crypto.randomUUID(),
-        category,
+        category: attachTo,
         title: String(data.get("title") || "").trim(),
         note: String(data.get("note") || "").trim(),
         url: "",
@@ -494,7 +503,7 @@ export function Studio() {
         if (!selected) throw new Error("กรุณาบันทึกฉบับร่างก่อนเพิ่มไฟล์");
         // Files are saved one after another; each save returns the version the next one builds on.
         let work = selected;
-        let body = content;
+        let body = outgoing;
         let done = 0;
         try {
           for (const file of files) {
@@ -502,7 +511,7 @@ export function Studio() {
               files.length > 1 ? `ไฟล์ที่ ${done + 1}/${files.length} · ` : "";
             setUpload({ label, value: 0 });
             const shared = {
-              category,
+              category: attachTo,
               // The page shows the file name when the teacher leaves the title empty.
               title:
                 (files.length === 1 && item.title) ||
@@ -591,7 +600,24 @@ export function Studio() {
     content.schoolName;
   const district = isDistrictOffice(schoolName);
   const ownSite = content.siteMode === "own";
-  const locked = district || ownSite ? [] : lockedSections;
+  const fileOnly = isFileOnly(content.workType);
+  const anyFile = district || fileOnly;
+  const locked = anyFile || ownSite ? [] : lockedSections;
+  // A research or Best Practice work has one file group. Another group stays in view only while
+  // it still holds files, such as after the type was changed.
+  const shownSections = fileOnly
+    ? sectionKeys.filter(
+        (key) =>
+          key === "MEDIA" ||
+          content.attachments.some((item) => item.category === key),
+      )
+    : sectionKeys;
+  const attachTo = shownSections.includes(category) ? category : "MEDIA";
+  // Headings that became required again, such as after the type was changed, cannot stay hidden.
+  const outgoing: WorkContent = {
+    ...content,
+    sections: sectionList(content.sections, locked),
+  };
   // A new work starts with one question; the form opens after the answer.
   const modeChosen = Boolean(selected || content.siteMode);
   const showFiles = !ownSite || extraFiles || content.attachments.length > 0;
@@ -604,7 +630,7 @@ export function Studio() {
   ];
   const partNumber = (id: string) =>
     String(partIds.indexOf(id) + 1).padStart(2, "0");
-  const categoryLabels = categoryLabelsFor(schoolName);
+  const categoryLabels = categoryLabelsFor(schoolName, content.workType);
   const counts = list.counts || {};
   const ownMenu = [
     { id: "", label: "ผลงานทั้งหมด", icon: FolderKanban, count: counts.all },
@@ -642,9 +668,11 @@ export function Studio() {
       ? "ผลงานรอฉันตรวจ"
       : tab === "admin"
         ? "โรงเรียนและบัญชีผู้ใช้"
-        : tab === "profile"
-          ? "บัญชีและบทบาท"
-          : ownMenu.find((item) => item.id === group)?.label || "ผลงานของฉัน";
+        : tab === "archive"
+          ? "นำเข้าผลงานปีก่อน"
+          : tab === "profile"
+            ? "บัญชีและบทบาท"
+            : ownMenu.find((item) => item.id === group)?.label || "ผลงานของฉัน";
   const part = (
     id: string,
     label: string,
@@ -710,6 +738,17 @@ export function Studio() {
           active: !editing && tab === "queue",
           onSelect: () => openTab("queue"),
         },
+        ...(["SUPER_ADMIN", "AREA_ADMIN"].includes(user?.role || "")
+          ? [
+              {
+                id: "archive",
+                label: "นำเข้าผลงานปีก่อน",
+                icon: FileSpreadsheet,
+                active: !editing && tab === "archive",
+                onSelect: () => openTab("archive"),
+              },
+            ]
+          : []),
         ...(user?.role === "SUPER_ADMIN"
           ? [
               {
@@ -742,6 +781,12 @@ export function Studio() {
         label: "คลังผลงานที่เผยแพร่",
         icon: LibraryBig,
         href: "/#works",
+      },
+      {
+        id: "schools",
+        label: "คลังดิจิทัลโรงเรียน",
+        icon: SchoolIcon,
+        href: "/schools",
       },
       { id: "home", label: "หน้าหลักเว็บไซต์", icon: House, href: "/" },
       { id: "logout", label: "ออกจากระบบ", icon: LogOut, onSelect: signOut },
@@ -949,6 +994,8 @@ export function Studio() {
                         }}
                       />
                     </>
+                  ) : tab === "archive" ? (
+                    <ArchiveImport />
                   ) : tab === "profile" ? (
                     <MemberProfile
                       user={user}
@@ -1002,7 +1049,9 @@ export function Studio() {
                                 <strong>{work.content.title}</strong>
                                 <span>
                                   {[
+                                    typeLabels[work.content.workType],
                                     ...subjectTags(work.content),
+                                    termLabel(work.content),
                                     work.content.authorName,
                                     ...(work.content.siteMode === "own"
                                       ? ["เว็บของผู้จัดทำเอง"]
@@ -1130,7 +1179,7 @@ export function Studio() {
                                   content.siteMode ||
                                   (selected ? "system" : undefined)
                                 }
-                                district={district}
+                                anyFile={anyFile}
                                 onChange={(mode) =>
                                   selected || dirty
                                     ? change("siteMode", mode)
@@ -1161,6 +1210,33 @@ export function Studio() {
                                     required
                                     maxLength={200}
                                   />
+                                </label>
+                                <label>
+                                  ประเภทผลงาน
+                                  <select
+                                    required
+                                    value={
+                                      workTypes.includes(content.workType)
+                                        ? content.workType
+                                        : ""
+                                    }
+                                    onChange={(e) =>
+                                      change("workType", e.target.value)
+                                    }
+                                  >
+                                    <option value="">
+                                      {/* An older work may hold a type that is no longer offered. */}
+                                      {typeLabels[content.workType] &&
+                                      !workTypes.includes(content.workType)
+                                        ? `เลือกประเภทผลงาน (เดิม: ${typeLabels[content.workType]})`
+                                        : "เลือกประเภทผลงาน"}
+                                    </option>
+                                    {workTypes.map((type) => (
+                                      <option key={type} value={type}>
+                                        {typeLabels[type]}
+                                      </option>
+                                    ))}
+                                  </select>
                                 </label>
                                 <label>
                                   สถานศึกษา / หน่วยงาน
@@ -1240,6 +1316,23 @@ export function Studio() {
                                     </label>
                                   )}
                                   <label>
+                                    ภาคเรียน
+                                    <select
+                                      required
+                                      value={content.semester || ""}
+                                      onChange={(e) =>
+                                        change("semester", e.target.value)
+                                      }
+                                    >
+                                      <option value="">เลือกภาคเรียน</option>
+                                      {["1", "2", "all"].map((semester) => (
+                                        <option key={semester} value={semester}>
+                                          {semesterLabels[semester]}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label>
                                     ปีการศึกษา (พ.ศ.)
                                     <input
                                       value={content.academicYear}
@@ -1251,34 +1344,6 @@ export function Studio() {
                                       inputMode="numeric"
                                       maxLength={4}
                                     />
-                                  </label>
-                                  <label>
-                                    ประเภทผลงาน
-                                    <select
-                                      required
-                                      value={
-                                        typeLabels[content.workType]
-                                          ? content.workType
-                                          : ""
-                                      }
-                                      onChange={(e) =>
-                                        change("workType", e.target.value)
-                                      }
-                                    >
-                                      {/* An older draft may hold a type that is no longer offered. */}
-                                      {!typeLabels[content.workType] && (
-                                        <option value="">
-                                          เลือกประเภทผลงาน
-                                        </option>
-                                      )}
-                                      {Object.entries(typeLabels).map(
-                                        ([key, label]) => (
-                                          <option key={key} value={key}>
-                                            {label}
-                                          </option>
-                                        ),
-                                      )}
-                                    </select>
                                   </label>
                                 </div>
                                 <details className="optional-texts">
@@ -1347,7 +1412,6 @@ export function Studio() {
                                   <OwnSiteFields
                                     content={content}
                                     schoolName={schoolName}
-                                    district={district}
                                     change={change}
                                   />
                                   {!showFiles && !readonly && (
@@ -1373,19 +1437,26 @@ export function Studio() {
                                     </span>
                                     {ownSite
                                       ? "ไฟล์เพิ่มเติม (ไม่บังคับ)"
-                                      : "ไฟล์และหัวข้อในหน้าเว็บ"}
+                                      : fileOnly
+                                        ? "ไฟล์ผลงาน"
+                                        : "ไฟล์และหัวข้อในหน้าเว็บ"}
                                   </h2>
                                   <p className="muted">
                                     แนบได้ทุกประเภทไฟล์ (ไม่เกิน 20 MB ต่อไฟล์)
                                     หรือวางลิงก์ Google Drive, YouTube, Canva
                                     ระบบแสดงเอกสารในหน้าเว็บให้เลย และจัดรูปภาพแถวละ
                                     3 ภาพ
-                                    {district &&
+                                    {anyFile &&
                                       !ownSite &&
-                                      " · บุคลากรเขตแนบไฟล์หรือลิงก์อะไรก็ได้อย่างน้อย 1 รายการก่อนส่งตรวจ"}
+                                      (fileOnly
+                                        ? ` · ${typeLabels[content.workType]} แนบเฉพาะไฟล์ผลงานอย่างน้อย 1 รายการ ไม่ต้องมีแผนการสอนและสื่อ`
+                                        : " · บุคลากรเขตแนบไฟล์หรือลิงก์อะไรก็ได้อย่างน้อย 1 รายการก่อนส่งตรวจ")}
                                   </p>
-                                  {sectionList(content.sections, locked).map(
-                                    (section, sectionIndex, sections) => {
+                                  {sectionList(content.sections, locked)
+                                    .filter((section) =>
+                                      shownSections.includes(section.category),
+                                    )
+                                    .map((section, sectionIndex, sections) => {
                                       const items = content.attachments.filter(
                                         (a) => a.category === section.category,
                                       );
@@ -1419,52 +1490,64 @@ export function Studio() {
                                               />
                                             </label>
                                             <div className="section-tools">
-                                              <button
-                                                type="button"
-                                                className="icon-button"
-                                                aria-label={`เลื่อนหัวข้อ ${label} ขึ้น`}
-                                                title="เลื่อนหัวข้อขึ้น"
-                                                disabled={sectionIndex === 0}
-                                                onClick={() =>
-                                                  change(
-                                                    "sections",
-                                                    moveSection(
-                                                      content.sections,
-                                                      section.category,
-                                                      -1,
-                                                      locked,
-                                                    ),
-                                                  )
-                                                }
-                                              >
-                                                <ArrowUp size={16} />
-                                              </button>
-                                              <button
-                                                type="button"
-                                                className="icon-button"
-                                                aria-label={`เลื่อนหัวข้อ ${label} ลง`}
-                                                title="เลื่อนหัวข้อลง"
-                                                disabled={
-                                                  sectionIndex ===
-                                                  sections.length - 1
-                                                }
-                                                onClick={() =>
-                                                  change(
-                                                    "sections",
-                                                    moveSection(
-                                                      content.sections,
-                                                      section.category,
-                                                      1,
-                                                      locked,
-                                                    ),
-                                                  )
-                                                }
-                                              >
-                                                <ArrowDown size={16} />
-                                              </button>
+                                              {sections.length > 1 && (
+                                                <>
+                                                  <button
+                                                    type="button"
+                                                    className="icon-button"
+                                                    aria-label={`เลื่อนหัวข้อ ${label} ขึ้น`}
+                                                    title="เลื่อนหัวข้อขึ้น"
+                                                    disabled={
+                                                      sectionIndex === 0
+                                                    }
+                                                    onClick={() =>
+                                                      change(
+                                                        "sections",
+                                                        moveSection(
+                                                          content.sections,
+                                                          section.category,
+                                                          -1,
+                                                          locked,
+                                                          shownSections,
+                                                        ),
+                                                      )
+                                                    }
+                                                  >
+                                                    <ArrowUp size={16} />
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    className="icon-button"
+                                                    aria-label={`เลื่อนหัวข้อ ${label} ลง`}
+                                                    title="เลื่อนหัวข้อลง"
+                                                    disabled={
+                                                      sectionIndex ===
+                                                      sections.length - 1
+                                                    }
+                                                    onClick={() =>
+                                                      change(
+                                                        "sections",
+                                                        moveSection(
+                                                          content.sections,
+                                                          section.category,
+                                                          1,
+                                                          locked,
+                                                          shownSections,
+                                                        ),
+                                                      )
+                                                    }
+                                                  >
+                                                    <ArrowDown size={16} />
+                                                  </button>
+                                                </>
+                                              )}
                                               {locked.includes(
                                                 section.category,
-                                              ) ? (
+                                              ) ||
+                                              (fileOnly &&
+                                                !ownSite &&
+                                                sections.length === 1 &&
+                                                !section.hidden) ? (
                                                 <span className="required-mark">
                                                   จำเป็นก่อนส่งตรวจ
                                                 </span>
@@ -1664,8 +1747,7 @@ export function Studio() {
                                           )}
                                         </div>
                                       );
-                                    },
-                                  )}
+                                    })}
                                 </section>
                               )}
                               <section
@@ -1694,7 +1776,7 @@ export function Studio() {
                           onSubmit={addAttachment}
                         >
                           <div className="panel-heading">
-                            <h2>เพิ่มหลักฐาน</h2>
+                            <h2>{fileOnly ? "เพิ่มไฟล์ผลงาน" : "เพิ่มหลักฐาน"}</h2>
                             <button
                               type="button"
                               className="icon-button"
@@ -1706,21 +1788,21 @@ export function Studio() {
                             </button>
                           </div>
                           <div className="form-grid">
-                            <label>
-                              ประเภทหลักฐาน
-                              <select
-                                value={category}
-                                onChange={(e) => setCategory(e.target.value)}
-                              >
-                                {Object.entries(categoryLabels).map(
-                                  ([key, label]) => (
+                            {shownSections.length > 1 && (
+                              <label>
+                                ประเภทหลักฐาน
+                                <select
+                                  value={attachTo}
+                                  onChange={(e) => setCategory(e.target.value)}
+                                >
+                                  {shownSections.map((key) => (
                                     <option key={key} value={key}>
-                                      {label}
+                                      {categoryLabels[key]}
                                     </option>
-                                  ),
-                                )}
-                              </select>
-                            </label>
+                                  ))}
+                                </select>
+                              </label>
+                            )}
                             <label>
                               ชื่อรายการที่แสดงในหน้าเว็บ
                               <input
@@ -1812,11 +1894,11 @@ export function Studio() {
                             <input
                               name="isPublic"
                               type="checkbox"
-                              key={`${category}-${district}`}
+                              key={`${attachTo}-${anyFile}`}
                               defaultChecked={
-                                district ||
-                                category === "PLAN" ||
-                                category === "MEDIA"
+                                anyFile ||
+                                attachTo === "PLAN" ||
+                                attachTo === "MEDIA"
                               }
                             />
                             อนุญาตเผยแพร่หลักฐานนี้สาธารณะ

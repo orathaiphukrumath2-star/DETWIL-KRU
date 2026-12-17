@@ -259,7 +259,7 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
 .chart-empty-message { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #b0bec4; gap: 7px; padding: 8px; }
 .chart-empty-message strong { font-size: 11px; color: #8d9da4; font-weight: 500; background: white; padding: 0 8px; }
 .chart-empty-message > span { font-size: 9px; }
-.chart-labels { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid #e8edef; padding-top: 14px; }
+.chart-labels { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border-top: 1px solid #e8edef; padding-top: 14px; }
 .chart-labels > span { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 9px; color: #8b9ca3; white-space: nowrap; }
 .legend-dot { width: 5px; height: 5px; border-radius: 2px; background: var(--accent); flex-shrink: 0; }
 .workflow-list { list-style: none; padding: 0; margin: 16px 0 11px; }
@@ -271,7 +271,7 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
 .workflow-list li > div > span { display: block; font-size: 10px; color: #98a7ae; margin-top: 1px; }
 .workflow-value { font-family: var(--font-head); color: #acb8be; font-size: 20px; }
 .quiet-note { font-size: 10px; display: flex; align-items: center; gap: 7px; color: #94a6ad; padding-top: 11px; border-top: 1px solid #f0f3f4; }
-.work-type-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--border); margin-bottom: 15px; }
+.work-type-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--border); margin-bottom: 15px; }
 .work-type-button { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 11px 8px 14px; display: flex; align-items: center; gap: 9px; text-align: left; min-width: 0; color: #6a828b; font-size: 11px; }
 .work-type-button > svg:first-child { color: var(--accent); }
 .work-type-button > span { flex: 1; }
@@ -299,10 +299,6 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
 .schools-copy { flex: 1; min-width: 0; }
 .schools-copy h2 { font-size: 15px; }
 .schools-copy p { font-size: 10px; color: #8b9da5; margin-top: 4px; }
-.school-scope { display: flex; align-items: baseline; gap: 8px; }
-.school-scope strong { color: var(--navy); font-family: var(--font-head); font-size: 27px; }
-.school-scope span { font-size: 11px; color: #7d919a; }
-.school-pending { border-left: 1px solid var(--border); padding-left: 20px; margin-left: 10px; font-size: 10px; color: #95a6ad; }
 .objectives-section { padding-bottom: 25px; }
 .objectives-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 25px 44px; background: white; padding: 25px 26px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .objective-item { display: flex; align-items: flex-start; gap: 17px; }
@@ -346,7 +342,7 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
   .metric-icon { width: 29px; height: 29px; }
   .distribution-view, .workflow-view { padding: 20px 19px; }
   .work-type-button { font-size: 10px; gap: 7px; }
-  .work-type-arrow, .school-pending { display: none; }
+  .work-type-arrow { display: none; }
 }
 @media (max-width: 1000px) {
   .intro-context { display: none; }
@@ -364,7 +360,6 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
   .workflow-list strong { font-size: 11px; }
   .workflow-list li > div > span { font-size: 9px; }
   .work-type-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .work-type-list .work-type-button:last-child { grid-column: 1 / -1; }
   .objectives-grid { gap: 23px; padding: 22px; }
   .objective-item { gap: 11px; }
   .objective-icon { width: 33px; height: 33px; }
@@ -421,9 +416,6 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
   .repository-toolbar { flex-wrap: wrap; gap: 9px; }
   .search-field { flex-basis: 100%; }
   .repository-toolbar > select { flex: 1; font-size: 11px; }
-  .repository-table { min-width: 0; }
-  .repository-table th { font-size: 8px; padding: 12px 7px; width: auto; }
-  .repository-table th:first-child { width: 32%; }
   .empty-state { min-height: 200px; padding: 20px; }
   .empty-state p { font-size: 9px; }
   .schools-band { gap: 12px; flex-wrap: wrap; padding: 20px 0; }
@@ -431,8 +423,6 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
   .schools-copy { flex-basis: calc(100% - 60px); }
   .schools-copy h2 { font-size: 14px; }
   .schools-copy p { font-size: 9px; }
-  .school-scope { padding-left: 51px; }
-  .school-pending { display: block; border: none; margin: 0; padding: 0 0 0 51px; flex-basis: 100%; }
   .objectives-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 23px 16px; }
   .objective-item { gap: 14px; }
   .objective-icon { width: 37px; height: 37px; }
@@ -455,7 +445,7 @@ select { background: white; color: #506b76; border: 1px solid var(--border); bor
 .objective-item p, .chart-empty-message strong, .empty-state strong { font-size: 12px; color: #6e838c; }
 .workflow-list strong { font-size: 13px; }
 .workflow-list li > div > span { font-size: 11px; color: #748a93; }
-.section-meta, .english-name, .chart-labels > span, .empty-state p, .quiet-note, .schools-copy p, .school-pending { color: #718891; }
+.section-meta, .english-name, .chart-labels > span, .empty-state p, .quiet-note, .schools-copy p { color: #718891; }
 
 /* 0.7 Generated work website: table of contents and embedded files */
 .attachment-viewer { margin: 0; display: grid; gap: 14px; min-width: 0; }
@@ -541,10 +531,10 @@ body {
 h1, h2, h3 { font-family: var(--font-head); letter-spacing: -0.01em; }
 h1 { font-weight: 700; }
 h2, h3 { font-weight: 600; }
-.metric-value > strong, .workflow-value, .school-scope strong, .distribution-bars strong, .section-number, .step-number, .objective-number {
+.metric-value > strong, .workflow-value, .distribution-bars strong, .section-number, .step-number, .objective-number {
   font-variant-numeric: tabular-nums;
 }
-.muted, .field-label, .studio-list-heading, .save-state, .history-list span, .studio-footer, .english-name, .section-meta, .period-label, .year-select, .quiet-note, .schools-copy p, .school-pending, .purpose-footer, .page-footer > div > span, .connection-status, .chart-labels > span, .empty-state p {
+.muted, .field-label, .studio-list-heading, .save-state, .history-list span, .studio-footer, .english-name, .section-meta, .period-label, .year-select, .quiet-note, .schools-copy p, .purpose-footer, .page-footer > div > span, .connection-status, .chart-labels > span, .empty-state p {
   font-size: 12.5px;
 }
 .metric-card p, .metric-value > span, .workflow-list li > div > span, .objective-item p, .row-work-main > span, .status-stack small {
@@ -921,7 +911,7 @@ select {
 .workflow-view .panel-heading > svg { color: #fde047; }
 
 .distribution-bars { gap: 18px; padding: 14px 0 8px; }
-.distribution-bars > div { grid-template-columns: 126px 1fr 34px; font-size: 13.5px; font-weight: 500; }
+.distribution-bars > div { grid-template-columns: 182px 1fr 34px; font-size: 13.5px; font-weight: 500; }
 .distribution-bars > div > div {
   height: 16px;
   border-radius: 999px;
@@ -1038,13 +1028,6 @@ select {
   background: linear-gradient(90deg, #10b981, #0ea5e9, #8b5cf6, #f97316);
 }
 .schools-copy h2 { font-size: 17px; color: var(--green-900); }
-.school-scope strong {
-  color: var(--green-700);
-  font-family: var(--font-head);
-  font-size: 32px;
-  font-weight: 800;
-}
-.school-scope span { font-size: 13px; font-weight: 500; color: var(--muted); }
 
 .objectives-grid { padding: 28px; gap: 22px 28px; }
 .objective-item {
@@ -1417,8 +1400,12 @@ select {
   .distribution-view .panel-heading, .workflow-view .panel-heading { margin: 0 -18px 16px; padding: 14px 18px; }
   .work-type-list { gap: 10px; }
   .work-type-button { font-size: 12.5px; padding: 12px; }
-  .repository-table th { font-size: 12px; padding: 12px 12px; }
-  .repository-table tbody td { padding: 12px; font-size: 13px; }
+  /* Four columns do not fit a phone: each work becomes one block. */
+  .repository-table, .repository-table tbody { display: block; min-width: 0; }
+  .repository-table thead { display: none; }
+  .repository-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 5px; padding: 15px 16px; }
+  .repository-table tbody td { display: block; padding: 0; }
+  .repository-table tbody td[colspan] { width: 100%; }
   .objectives-grid { padding: 20px 16px; }
   .schools-band { padding: 20px 18px; }
   .studio-app .topbar-title { display: block; font-size: 14px; }

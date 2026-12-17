@@ -92,7 +92,7 @@ function backend(properties = { DETWIL_GATEWAY_SECRET: secret }) {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) },
     DETWIL_handleError: error => ({ ok: false, error: { code: error.code || 'ERROR', message: error.message } }),
   });
-  for (const file of ['Config.gs', 'Utils.gs', 'WorkService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['Config.gs', 'Utils.gs', 'WorkService.gs', 'LibraryService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   context.DETWIL_getScriptProperties_ = () => ({ getProperty: name => properties[name] ?? null });
   const post = body => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(body) } }).text);
   return { context, post };
@@ -129,7 +129,7 @@ function editorFixture() {
     Utilities: { DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' }, computeDigest: (_a, value) => createHash('sha256').update(value).digest(), base64Encode: value => Buffer.from(value).toString('base64') },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   });
-  for (const file of ['WorkService.gs', 'MembershipService.gs', 'AuthService.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['WorkService.gs', 'LibraryService.gs', 'MembershipService.gs', 'AuthService.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   context.DETWIL_workWrite_ = (table, row, id) => { const index = id ? tables[table].findIndex(r => r[id] === row[id]) : -1; if (index < 0) tables[table].push(clone(row)); else tables[table][index] = clone(row); };
   return { context, properties, logs, tables };
 }

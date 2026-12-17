@@ -32,6 +32,6 @@ test('every school picker uses the grouped options and each page credits the dev
 
 test('OBEC Content Center is not offered or shown on any page', async () => {
   const { typeLabels } = await import('../lib/works.ts');
-  assert.deepEqual(Object.keys(typeLabels), ['lesson', 'media', 'research']);
+  assert.deepEqual(Object.keys(typeLabels), ['media', 'classroom', 'research', 'bestpractice', 'lesson']);
   for (const path of ['../components/Dashboard.tsx', '../components/Studio.tsx', '../components/Membership.tsx', '../components/WorkView.tsx', '../lib/detwil.ts']) assert.doesNotMatch(await read(path), /obec/i, path);
 });

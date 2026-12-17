@@ -7,7 +7,8 @@ import type {
   WorkSection,
 } from "./works";
 
-// The generated page groups files under these headings; plan and media are required for review.
+// The generated page groups files under these headings. Plan and media are required for review,
+// except for district staff, the owner's own website, and research or Best Practice works.
 export const sectionKeys = ["PLAN", "MEDIA", "STUDENT", "EVIDENCE"];
 export const lockedSections = ["PLAN", "MEDIA"];
 
@@ -37,11 +38,16 @@ export function moveSection(
   category: string,
   delta: number,
   locked: string[] = lockedSections,
+  shown: string[] = sectionKeys,
 ) {
   const list = sectionList(sections, locked);
-  const from = list.findIndex((section) => section.category === category);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= list.length) return list;
+  // Headings that the form leaves out are stepped over.
+  const peers = list.filter((section) => shown.includes(section.category));
+  const place = peers.findIndex((section) => section.category === category);
+  const next = peers[place + delta];
+  if (place < 0 || !next) return list;
+  const from = list.indexOf(peers[place]);
+  const to = list.indexOf(next);
   [list[from], list[to]] = [list[to], list[from]];
   return list;
 }

@@ -16,10 +16,10 @@ function fixture() {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) },
     DETWIL_handleError: error => ({ ok: false, error: { code: error.code || 'TEST_ERROR', message: error.message } }),
   });
-  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'LibraryService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   for (const [name, schema] of Object.entries(context.DETWIL.SHEET_SCHEMAS)) {
     const rows = [Array.from(schema)];
-    tables.set(name, { rows, getLastRow: () => rows.length, getLastColumn: () => schema.length,
+    tables.set(name, { rows, getLastRow: () => rows.length, getMaxRows: () => 1000, getLastColumn: () => schema.length,
       getRange(row, col, height = 1, width = 1) { return {
         getValues() {
           const map = row === 1 ? counts.headers : counts.data; map[name] = (map[name] || 0) + 1;
@@ -45,7 +45,7 @@ function fixture() {
   const resetCounts = () => { counts.opens = 0; counts.headers = {}; counts.data = {}; };
   const login = (extra = {}) => api('googleLogin', { google: { sub: 'google-teacher', email: user.Email, emailVerified: true }, ...extra });
   const token = login().data.token; resetCounts();
-  const content = { title: 'Teaching work', subject: 'Math', gradeLevel: 'M1', academicYear: '2569', workType: 'lesson', description: 'Learning activity', attachments: [], themeCode: 'bright', colorCode: 'rose' };
+  const content = { title: 'Teaching work', subject: 'Math', gradeLevel: 'M1', semester: '1', academicYear: '2569', workType: 'media', description: 'Learning activity', attachments: [], themeCode: 'bright', colorCode: 'rose' };
   return { context, tables, counts, add, update, user, api, login, token, content, resetCounts, onWait: callback => { onWait = callback; } };
 }
 

@@ -16,7 +16,12 @@ import {
   workColors,
   workThemes,
 } from "@/lib/presentation";
-import { categoryLabelsFor, type WorkContent } from "@/lib/works";
+import {
+  categoryLabelsFor,
+  isDistrictOffice,
+  isFileOnly,
+  type WorkContent,
+} from "@/lib/works";
 import { sectionArt } from "@/components/workArt";
 
 type Change = <K extends keyof WorkContent>(
@@ -51,7 +56,7 @@ const modes: {
     points: [
       "วางลิงก์เว็บไซต์ที่ทำไว้",
       "เช่น Google Sites, Canva, Wix",
-      "เว็บต้องมีแผนการสอนและสื่อครบ",
+      "เว็บต้องมีแผนการสอนและสื่อครบ (ยกเว้นงานวิจัยและ Best Practice)",
     ],
   },
 ];
@@ -59,11 +64,12 @@ const modes: {
 /** The first question of a new work: does the system build the website, or does the owner have one? */
 export function SiteModePicker({
   value,
-  district,
+  anyFile,
   onChange,
 }: {
   value?: SiteMode;
-  district: boolean;
+  // No lesson plan or media is asked for, so the cards do not mention them.
+  anyFile: boolean;
   onChange: (mode: SiteMode) => void;
 }) {
   return (
@@ -82,13 +88,11 @@ export function SiteModePicker({
           </span>
           <strong>{title}</strong>
           <ul>
-            {points
-              .slice(0, code === "own" && district ? 2 : 3)
-              .map((point) => (
-                <li key={point}>
-                  <Check size={15} aria-hidden="true" /> {point}
-                </li>
-              ))}
+            {points.slice(0, code === "own" && anyFile ? 2 : 3).map((point) => (
+              <li key={point}>
+                <Check size={15} aria-hidden="true" /> {point}
+              </li>
+            ))}
           </ul>
           <span className="mode-choice">
             {value === code ? (
@@ -108,14 +112,13 @@ export function SiteModePicker({
 export function OwnSiteFields({
   content,
   schoolName,
-  district,
   change,
 }: {
   content: WorkContent;
   schoolName: string;
-  district: boolean;
   change: Change;
 }) {
+  const district = isDistrictOffice(schoolName);
   const labels = categoryLabelsFor(schoolName);
   const chosen = content.siteParts || [];
   const href = safeLink(content.siteUrl);
@@ -145,34 +148,36 @@ export function OwnSiteFields({
           <ExternalLink size={16} aria-hidden="true" /> ลองเปิดลิงก์นี้
         </a>
       )}
-      <fieldset className="site-parts">
-        <legend>
-          {district
-            ? "เว็บไซต์ของฉันมีเนื้อหาเหล่านี้ (ไม่บังคับ)"
-            : "เว็บไซต์ของฉันมีครบตามนี้ (ต้องมีแผนและสื่อก่อนส่งตรวจ)"}
-        </legend>
-        {Object.entries(sectionArt).map(([key, { icon: Icon, tone }]) => (
-          <label key={key} className={`checkbox-label ${tone}`}>
-            <input
-              type="checkbox"
-              checked={chosen.includes(key)}
-              onChange={(event) =>
-                change(
-                  "siteParts",
-                  event.target.checked
-                    ? [...chosen, key]
-                    : chosen.filter((part) => part !== key),
-                )
-              }
-            />
-            <Icon size={18} aria-hidden="true" />
-            <span>{labels[key]}</span>
-            {!district && lockedSections.includes(key) && (
-              <small className="required-mark">จำเป็น</small>
-            )}
-          </label>
-        ))}
-      </fieldset>
+      {!isFileOnly(content.workType) && (
+        <fieldset className="site-parts">
+          <legend>
+            {district
+              ? "เว็บไซต์ของฉันมีเนื้อหาเหล่านี้ (ไม่บังคับ)"
+              : "เว็บไซต์ของฉันมีครบตามนี้ (ต้องมีแผนและสื่อก่อนส่งตรวจ)"}
+          </legend>
+          {Object.entries(sectionArt).map(([key, { icon: Icon, tone }]) => (
+            <label key={key} className={`checkbox-label ${tone}`}>
+              <input
+                type="checkbox"
+                checked={chosen.includes(key)}
+                onChange={(event) =>
+                  change(
+                    "siteParts",
+                    event.target.checked
+                      ? [...chosen, key]
+                      : chosen.filter((part) => part !== key),
+                  )
+                }
+              />
+              <Icon size={18} aria-hidden="true" />
+              <span>{labels[key]}</span>
+              {!district && lockedSections.includes(key) && (
+                <small className="required-mark">จำเป็น</small>
+              )}
+            </label>
+          ))}
+        </fieldset>
+      )}
     </>
   );
 }

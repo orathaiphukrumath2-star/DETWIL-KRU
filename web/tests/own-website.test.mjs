@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createHash, randomUUID } from 'node:crypto';
-import { safeLink, presentation, workColors, workThemes } from '../lib/presentation.ts';
+import { moveSection, pageSections, safeLink, presentation, sectionKeys, workColors, workThemes } from '../lib/presentation.ts';
+import { categoryLabelsFor, isFileOnly, workTypes } from '../lib/works.ts';
 
 function fixture() {
   const tables = { WORKS: [], FILES: [], REVIEWS: [], RECORD_VERSIONS: [], WORKFLOW_LOG: [], SCHOOLS: [{ SchoolID: 's1', SchoolName: 'ท่าบ่อ', Status: 'ACTIVE' }, { SchoolID: 'office', SchoolName: 'สพม.หนองคาย', Status: 'ACTIVE' }] };
@@ -15,11 +16,11 @@ function fixture() {
     DETWIL_findFirstByField: (table, field, value) => { const row = tables[table]?.find(r => r[field] === value); return row ? structuredClone(row) : null; },
     Utilities: { DigestAlgorithm: {}, Charset: {}, computeDigest: (_a, value) => createHash('sha256').update(value).digest(), base64Encode: value => Buffer.from(value).toString('base64') },
   });
-  for (const file of ['WorkService.gs', 'FileService.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['WorkService.gs', 'LibraryService.gs', 'FileService.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   context.DETWIL_workWrite_ = (table, row, id) => { const index = id ? tables[table].findIndex(r => r[id] === row[id]) : -1; const clone = JSON.parse(JSON.stringify(row)); if (index >= 0) tables[table][index] = clone; else tables[table].push(clone); };
   const teacher = { UserID: 't1', DisplayName: 'Teacher', SchoolID: 's1', PrimaryRole: 'TEACHER' };
   const officer = { UserID: 'o1', DisplayName: 'Officer', SchoolID: 'office', PrimaryRole: 'TEACHER' };
-  const base = { title: 'Work', subjectGroup: 'ศิลปะ', subject: 'Art', gradeLevel: 'M1', academicYear: '2569', workType: 'lesson', attachments: [], siteMode: 'own', siteUrl: 'https://sites.google.com/view/art', siteParts: ['MEDIA', 'PLAN'] };
+  const base = { title: 'Work', subjectGroup: 'ศิลปะ', subject: 'Art', gradeLevel: 'M1', semester: '1', academicYear: '2569', workType: 'media', attachments: [], siteMode: 'own', siteUrl: 'https://sites.google.com/view/art', siteParts: ['MEDIA', 'PLAN'] };
   const save = (user, patch = {}, work) => context.DETWIL_saveWork_({ id: work?.id, versionId: work?.versionId, content: { ...base, ...patch } }, user);
   const flow = (work, command, user) => context.DETWIL_workflow_({ id: work.id, versionId: work.versionId, command, comment: '' }, user);
   const approveAll = (work, owner, school) => flow(flow(flow(flow(work, 'SUBMIT_SCHOOL', owner), 'APPROVE', { UserID: 'r1', PrimaryRole: 'SCHOOL_ADMIN', SchoolID: school }), 'SUBMIT_DISTRICT', owner), 'APPROVE', { UserID: 'd1', PrimaryRole: 'SUPERVISOR' });
@@ -86,4 +87,42 @@ test('a new work asks how the website is made before showing the form', () => {
   assert.match(studio, /<SiteModePicker/); assert.match(studio, /modeChosen = Boolean\(selected \|\| content\.siteMode\)/);
   const options = readFileSync(new URL('../components/SiteOptions.tsx', import.meta.url), 'utf8');
   for (const text of ['ให้ระบบสร้างเว็บให้', 'มีเว็บผลงานของตัวเองแล้ว']) assert.match(options, new RegExp(text));
+});
+
+test('research and Best Practice need only the work file, or only the link of an own website', () => {
+  const f = fixture(); const link = (category, isPublic = true) => ({ id: category, category, title: category, url: 'https://example.org/' + category, isPublic });
+  for (const workType of ['research', 'bestpractice']) for (const [user, school] of [[f.teacher, 's1'], [f.officer, 'office']]) {
+    const system = { workType, siteMode: 'system' };
+    assert.throws(() => f.flow(f.save(user, system), 'SUBMIT_SCHOOL', user), /อย่างน้อย 1 รายการ/, 'nothing attached');
+    const work = f.save(user, { ...system, attachments: [link('MEDIA')] });
+    assert.equal(f.flow(f.approveAll(work, user, school), 'PUBLISH', user).isPublic, true);
+    const own = f.save(user, { workType, siteParts: [] });
+    assert.equal(f.flow(f.approveAll(own, user, school), 'PUBLISH', user).isPublic, true);
+    for (const patch of [{ attachments: [link('MEDIA', false)] }, { attachments: [link('MEDIA')], sections: [{ category: 'MEDIA', hidden: true }] }])
+      assert.throws(() => f.flow(f.approveAll(f.save(user, { ...system, ...patch }), user, school), 'PUBLISH', user), /อนุญาตเผยแพร่ไฟล์หรือลิงก์/);
+  }
+  for (const workType of ['media', 'classroom']) {
+    assert.throws(() => f.flow(f.save(f.teacher, { workType, siteMode: 'system', attachments: [link('MEDIA')] }), 'SUBMIT_SCHOOL', f.teacher), /แผนการสอนและสื่อ/, workType);
+    assert.throws(() => f.flow(f.save(f.teacher, { workType, siteParts: ['MEDIA'] }), 'SUBMIT_SCHOOL', f.teacher), /แผนการสอนและสื่อครบ/, workType);
+  }
+});
+
+test('changing the type to or from research applies the rule of the new type', () => {
+  const f = fixture(); const link = category => ({ id: category, category, title: category, url: 'https://example.org/' + category, isPublic: true });
+  const research = f.save(f.teacher, { workType: 'research', siteMode: 'system', attachments: [link('PLAN')] });
+  const media = f.save(f.teacher, { workType: 'media', siteMode: 'system', attachments: [link('PLAN')] }, research);
+  assert.throws(() => f.flow(media, 'SUBMIT_SCHOOL', f.teacher), /ประเภทละ 1 รายการ/);
+  const again = f.save(f.teacher, { workType: 'research', siteMode: 'system', attachments: [link('PLAN')] }, media);
+  assert.equal(f.flow(again, 'SUBMIT_SCHOOL', f.teacher).approvalStatus, 'SCHOOL_PENDING', 'a file kept from another heading still counts');
+});
+
+test('the single file group is called the work file in the form and on the page', () => {
+  assert.deepEqual(workTypes.filter(isFileOnly), ['research', 'bestpractice']); assert.equal(isFileOnly(undefined), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(fixture().context.DETWIL_FILE_ONLY_TYPES)), workTypes.filter(isFileOnly), 'the same list on the server');
+  for (const school of ['ท่าบ่อ', 'สพม.หนองคาย']) { assert.equal(categoryLabelsFor(school, 'research').MEDIA, 'ไฟล์ผลงาน'); assert.notEqual(categoryLabelsFor(school, 'media').MEDIA, 'ไฟล์ผลงาน'); }
+  const page = pageSections({ attachments: [{ id: 'a', category: 'MEDIA' }] }, false, categoryLabelsFor('ท่าบ่อ', 'bestpractice'), []);
+  assert.deepEqual(page.map(section => section.label), ['ไฟล์ผลงาน']);
+  // Moving steps over the headings that the form leaves out.
+  assert.deepEqual(moveSection(undefined, 'EVIDENCE', -1, [], ['MEDIA', 'EVIDENCE']).map(section => section.category), ['PLAN', 'EVIDENCE', 'STUDENT', 'MEDIA']);
+  assert.deepEqual(moveSection(undefined, 'MEDIA', -1, [], ['MEDIA']).map(section => section.category), sectionKeys);
 });

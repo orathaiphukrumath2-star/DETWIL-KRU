@@ -56,7 +56,7 @@ function DETWIL_migrateOpenMembership_(owner) {
   });
   var approvals = DETWIL_approvalIndex_(DETWIL_readAll('WORKFLOW_LOG'));
   DETWIL_readAll('WORKS').filter(function(work) {
-    return !DETWIL_bool(work.IsDeleted) && DETWIL_bool(work.IsPublic) && approvals[work.WorkID + ':' + work.PublishedVersionID] !== 'DISTRICT_APPROVED';
+    return !DETWIL_bool(work.IsDeleted) && DETWIL_bool(work.IsPublic) && !DETWIL_isArchive_(work) && approvals[work.WorkID + ':' + work.PublishedVersionID] !== 'DISTRICT_APPROVED';
   }).forEach(function(work) {
     work.IsPublic = 'FALSE'; work.UpdatedAt = now;
     DETWIL_workWrite_('WORKS', work, 'WorkID');

@@ -25,6 +25,7 @@ function fixture() {
     Utilities: { DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' }, computeDigest: (_a, value) => createHash('sha256').update(value).digest(), base64Encode: value => Buffer.from(value).toString('base64') },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   });
+  vm.runInContext(readFileSync(new URL('../../apps-script/LibraryService.gs', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../apps-script/WorkService.gs', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../apps-script/MembershipService.gs', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../apps-script/FileService.gs', import.meta.url), 'utf8'), context);
@@ -33,7 +34,7 @@ function fixture() {
   const teacher = { UserID: 't1', DisplayName: 'Teacher One', SchoolID: 's1', PrimaryRole: 'TEACHER' };
   const reviewer = { UserID: 'r1', SchoolID: 's1', PrimaryRole: 'SCHOOL_ADMIN' };
   const district = { UserID: 'd1', PrimaryRole: 'SUPERVISOR' };
-  const content = { title: 'Teaching bundle', subjectGroup: 'คณิตศาสตร์', subject: 'Math', gradeLevel: 'M1', academicYear: '2569', workType: 'lesson', description: 'Learning activity', objectives: '', results: '', schoolId: 's1', attachments: [{ id: 'plan', category: 'PLAN', title: 'Lesson plan', url: 'https://example.org/plan.pdf', isPublic: true }, { id: 'media', category: 'MEDIA', title: 'Teaching media', url: 'https://example.org/media', isPublic: true }, { id: 'student', category: 'STUDENT', title: 'Private student evidence', url: 'https://example.org/private', isPublic: false }] };
+  const content = { title: 'Teaching bundle', subjectGroup: 'คณิตศาสตร์', subject: 'Math', gradeLevel: 'M1', semester: '1', academicYear: '2569', workType: 'media', description: 'Learning activity', objectives: '', results: '', schoolId: 's1', attachments: [{ id: 'plan', category: 'PLAN', title: 'Lesson plan', url: 'https://example.org/plan.pdf', isPublic: true }, { id: 'media', category: 'MEDIA', title: 'Teaching media', url: 'https://example.org/media', isPublic: true }, { id: 'student', category: 'STUDENT', title: 'Private student evidence', url: 'https://example.org/private', isPublic: false }] };
   const save = (changes = {}, existing = null) => context.DETWIL_saveWork_({ id: existing?.id, versionId: existing?.versionId, content: { ...content, ...changes } }, teacher);
   const flow = (work, command, user = teacher, comment = '') => context.DETWIL_workflow_({ id: work.id, versionId: work.versionId, command, comment }, user);
   const approve = work => flow(flow(flow(flow(work, 'SUBMIT_SCHOOL'), 'APPROVE', reviewer), 'SUBMIT_DISTRICT'), 'APPROVE', district);

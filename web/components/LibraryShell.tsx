@@ -1,0 +1,61 @@
+import Image from "next/image";
+import Link from "next/link";
+import { BookOpen, House, School } from "lucide-react";
+import type { ReactNode } from "react";
+import { SiteFooter } from "@/components/DeveloperCredit";
+
+/** Frame of the public school library pages: one bar on top, the page, then the footer. */
+export function LibraryShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="library-shell">
+      <a className="skip-link" href="#main-content">
+        ข้ามไปยังเนื้อหา
+      </a>
+      <header className="library-bar">
+        <Link href="/" className="library-brand">
+          <Image
+            src="/images/agency-logos.png"
+            alt="ตราหน่วยงาน สพม.หนองคาย"
+            width={86}
+            height={48}
+          />
+          <strong>DETWIL</strong>
+        </Link>
+        <nav aria-label="เมนูคลังผลงาน">
+          <Link href="/">
+            <House size={17} aria-hidden="true" />
+            <span>หน้าหลัก</span>
+          </Link>
+          <Link href="/schools">
+            <School size={17} aria-hidden="true" />
+            <span>คลังโรงเรียน</span>
+          </Link>
+          <Link href="/studio" className="primary-button">
+            <BookOpen size={16} aria-hidden="true" />
+            <span>จัดการชุดผลงาน</span>
+          </Link>
+        </nav>
+      </header>
+      <main id="main-content" className="library-main">
+        {children}
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}
+
+/** One large number with its name; a dash while the number is not known. */
+export function LibraryStat({
+  value,
+  label,
+}: {
+  value: number | undefined;
+  label: string;
+}) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value === undefined ? "—" : value.toLocaleString("th-TH")}</dd>
+    </div>
+  );
+}

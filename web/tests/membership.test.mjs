@@ -23,7 +23,7 @@ function fixture() {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     MailApp: { sendEmail: () => assert.fail('No registration email quota should be consumed') }, GmailApp: { sendEmail: () => assert.fail('No Gmail calls should be made') },
   });
-  for (const file of ['WorkService.gs', 'MembershipService.gs', 'AuthService.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['WorkService.gs', 'LibraryService.gs', 'MembershipService.gs', 'AuthService.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   context.DETWIL_workWrite_ = (table, row, id) => { const index = id ? tables[table].findIndex(r => r[id] === row[id]) : -1; if (index < 0) tables[table].push(clone(row)); else tables[table][index] = clone(row); };
   context.DETWIL_updateRecordById = (table, field, id, patch) => { const row = context.DETWIL_findFirstByField(table, field, id); Object.assign(row, patch); context.DETWIL_workWrite_(table, row, field); return row; };
   function grant(user, role, school = '', status = 'ACTIVE') { const row = { UserRoleID: randomUUID(), UserID: user.UserID, RoleCode: role, ScopeType: school ? 'SCHOOL' : 'GLOBAL', ScopeID: school || 'DETWIL', Status: status, IsDeleted: 'FALSE' }; tables.USER_ROLES.push(row); return row; }
@@ -45,7 +45,7 @@ test('self registration verifies the Google account, signs in at once and never 
   const credential = f.tables.AUTH_CREDENTIALS.find(c => c.UserID === user.UserID); assert.equal(credential.PasswordAlgorithm, 'GOOGLE_SUB_V1'); assert.notEqual(credential.PasswordHash, 'sub-new'); assert.equal(credential.PasswordSalt, '');
   assert.equal(JSON.stringify(f.tables).includes('not-stored'), false);
   const token = result.data.token; assert.equal(f.context.DETWIL_workApi_('session', {}, token).ok, true); assert.equal(f.context.DETWIL_workApi_('myWorks', {}, token).ok, true);
-  const saved=f.context.DETWIL_workApi_('saveWork',{content:{title:'New member draft',subject:'Math',gradeLevel:'M1',academicYear:'2569',workType:'lesson',description:'Learning activity',attachments:[]}},token);
+  const saved=f.context.DETWIL_workApi_('saveWork',{content:{title:'New member draft',subject:'Math',gradeLevel:'M1',semester:'1',academicYear:'2569',workType:'media',description:'Learning activity',attachments:[]}},token);
   assert.equal(saved.ok,true,JSON.stringify(saved)); assert.equal(saved.data.approvalStatus,'DRAFT'); assert.equal(saved.data.isPublic,false);
   assert.equal(f.context.DETWIL_memberApi_('switchRole', {roleId:roles.find(r => r.RoleCode === 'SCHOOL_ADMIN').UserRoleID}, token).ok, false);
 });

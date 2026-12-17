@@ -6,7 +6,12 @@ import {
   sessionCookie,
   WorkApiError,
 } from "@/lib/workServer";
-import type { Identity, PublicList, Workspace } from "@/lib/works";
+import type {
+  Identity,
+  PublicList,
+  SchoolLibrary,
+  Workspace,
+} from "@/lib/works";
 import { isSameOrigin } from "@/lib/requestSecurity";
 import { allowAuthAttempt } from "@/lib/rateLimit";
 import {
@@ -34,6 +39,9 @@ const actions = [
   "adminData",
   "saveSchool",
   "createUser",
+  "archiveData",
+  "archiveImport",
+  "archiveDelete",
   "switchRole",
   "requestRoles",
   "roleDecision",
@@ -46,7 +54,19 @@ const googleActions = ["googleLogin", "register"];
 export async function GET(request: NextRequest) {
   try {
     const params = request.nextUrl.searchParams;
+    // view=schools answers with the numbers of each school instead of a list of works.
+    if (params.get("view") === "schools") {
+      const library = await callWorkApi<SchoolLibrary>("publicSchools", {
+        school: params.get("school") || "",
+        year: params.get("year"),
+      });
+      return NextResponse.json(
+        { ok: true, data: library },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
     const data = await callWorkApi<PublicList>("publicWorks", {
+      school: params.get("school"),
       search: params.get("search"),
       type: params.get("type"),
       group: params.get("group"),

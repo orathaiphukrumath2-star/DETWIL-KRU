@@ -21,12 +21,12 @@ function fixture() {
     DETWIL_findFirstByField: (table, field, value) => { const row = tables[table]?.find(r => r[field] === value); return row ? structuredClone(row) : null; },
     Utilities: { DigestAlgorithm: {}, Charset: {}, computeDigest: (_a, value) => createHash('sha256').update(value).digest(), base64Encode: value => Buffer.from(value).toString('base64') },
   });
-  for (const file of ['WorkService.gs', 'FileService.gs']) vm.runInContext(source(file), context);
+  for (const file of ['WorkService.gs', 'LibraryService.gs', 'FileService.gs']) vm.runInContext(source(file), context);
   context.DETWIL_workWrite_ = (table, row, id) => { const index = id ? tables[table].findIndex(r => r[id] === row[id]) : -1; const clone = JSON.parse(JSON.stringify(row)); if (index >= 0) tables[table][index] = clone; else tables[table].push(clone); };
   const teacher = { UserID: 't1', DisplayName: 'Teacher', SchoolID: 's1', PrimaryRole: 'TEACHER' };
   const officer = { UserID: 'o1', DisplayName: 'Officer', SchoolID: 'office', PrimaryRole: 'TEACHER' };
   const link = (category, isPublic = true) => ({ id: category, category, title: category, url: 'https://example.org/' + category, isPublic });
-  const base = { title: 'Work', subject: 'Math', gradeLevel: 'M1', academicYear: '2569', workType: 'lesson', attachments: [link('PLAN'), link('MEDIA')] };
+  const base = { title: 'Work', subject: 'Math', gradeLevel: 'M1', semester: '1', academicYear: '2569', workType: 'media', attachments: [link('PLAN'), link('MEDIA')] };
   const save = (user, patch = {}) => context.DETWIL_saveWork_({ content: { ...base, ...patch } }, user);
   const flow = (work, command, user, comment = '') => context.DETWIL_workflow_({ id: work.id, versionId: work.versionId, command, comment }, user);
   return { context, tables, teacher, officer, link, save, flow };

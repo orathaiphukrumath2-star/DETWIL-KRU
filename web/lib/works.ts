@@ -7,6 +7,8 @@ export const approvalLabels: Record<string, string> = {
   RETURNED: "ส่งกลับแก้ไข",
   REJECTED: "ไม่รับรอง",
   UNREVIEWED: "ยังไม่ได้รับการรับรอง",
+  // Imported by an administrator from the records of previous years; never reviewed here.
+  ARCHIVED: "ผลงานปีก่อน",
 };
 // The district office is a row in the SCHOOLS sheet, so its staff use the same membership and
 // review steps as a school. The pages list it apart from the 31 schools by its name.
@@ -55,14 +57,47 @@ const districtCategoryLabels: Record<string, string> = {
   STUDENT: "ภาพกิจกรรม",
   EVIDENCE: "หลักฐานและผลการดำเนินงาน",
 };
-export function categoryLabelsFor(schoolName?: string) {
-  return isDistrictOffice(schoolName) ? districtCategoryLabels : categoryLabels;
+export function categoryLabelsFor(schoolName?: string, workType?: string) {
+  const labels = isDistrictOffice(schoolName)
+    ? districtCategoryLabels
+    : categoryLabels;
+  return isFileOnly(workType) ? { ...labels, MEDIA: "ไฟล์ผลงาน" } : labels;
+}
+// The types a member can choose, in this order. Must match DETWIL_WORK_TYPES.
+export const workTypes = ["media", "classroom", "research", "bestpractice"];
+// For these types the work is the finished document itself, so the form has one file group,
+// kept as MEDIA, and asks for no lesson plan. Must match DETWIL_FILE_ONLY_TYPES.
+const fileOnlyTypes = ["research", "bestpractice"];
+export function isFileOnly(workType?: string) {
+  return fileOnlyTypes.includes(workType || "");
 }
 export const typeLabels: Record<string, string> = {
-  lesson: "แผนการเรียนรู้",
-  media: "สื่อและนวัตกรรม",
+  media: "สื่อ/นวัตกรรมการเรียนรู้",
+  classroom: "Smart Teacher Classroom",
   research: "งานวิจัย",
+  bestpractice: "Best Practice",
+  // Only in works saved before version 0.11.0.
+  lesson: "แผนการเรียนรู้",
 };
+// Must match DETWIL_SEMESTERS.
+export const semesterLabels: Record<string, string> = {
+  "1": "ภาคเรียนที่ 1",
+  "2": "ภาคเรียนที่ 2",
+  all: "ทั้งปีการศึกษา",
+};
+/** Semester before year, such as "ภาคเรียนที่ 1 ปีการศึกษา 2569". */
+export function termLabel(work: { semester?: string; academicYear: string }) {
+  if (!work.academicYear) return "";
+  const semester = semesterLabels[work.semester || ""];
+  if (!semester) return `ปีการศึกษา ${work.academicYear}`;
+  return work.semester === "all"
+    ? `${semester} ${work.academicYear}`
+    : `${semester} ปีการศึกษา ${work.academicYear}`;
+}
+/** The Thai academic year starts in May: January to April belong to the year before. */
+export function currentAcademicYear(now = new Date()) {
+  return now.getFullYear() + 543 - (now.getMonth() < 4 ? 1 : 0);
+}
 export type Attachment = {
   id: string;
   category: string;
@@ -84,6 +119,8 @@ export type WorkContent = {
   subjectGroup?: string;
   subject: string;
   gradeLevel: string;
+  // "1", "2" or "all"; works saved before version 0.11.0 have none.
+  semester?: string;
   academicYear: string;
   workType: string;
   description: string;
@@ -178,7 +215,9 @@ export type PublicSummary = {
   subjectGroup?: string;
   subject: string;
   authorName: string;
+  schoolId: string;
   schoolName: string;
+  semester?: string;
   academicYear: string;
   gradeLevel: string;
   workType: string;
@@ -189,8 +228,28 @@ export type PublicList = {
   total: number;
   page: number;
   counts: Record<string, number>;
+  // Academic years that have published works, newest first.
+  years: string[];
   schoolApproved: number;
   districtApproved: number;
+};
+export type SchoolSummary = {
+  id: string;
+  name: string;
+  // Works sent for review, published or imported. Only the number is public until a work is published.
+  submitted: number;
+  published: number;
+  // Part of "published": works of previous years added by an administrator.
+  archived: number;
+  teachers: number;
+  counts: Record<string, number>;
+};
+export type SchoolLibrary = {
+  schools: SchoolSummary[];
+  teachers: number;
+  years: string[];
+  // Present when one school is asked for.
+  teacherWorks?: { name: string; published: number }[];
 };
 export function safeExternalUrl(value: string) {
   try {

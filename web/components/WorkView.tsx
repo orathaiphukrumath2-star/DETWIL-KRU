@@ -9,6 +9,7 @@ import {
   Files,
   Globe,
   GraduationCap,
+  History,
   LibraryBig,
   Lightbulb,
   School,
@@ -17,11 +18,14 @@ import {
   Target,
   UserRound,
 } from "lucide-react";
+import Link from "next/link";
 import {
   activityGroup,
   approvalLabel,
   categoryLabelsFor,
   isDistrictOffice,
+  isFileOnly,
+  termLabel,
   typeLabels,
   type Work,
 } from "@/lib/works";
@@ -52,12 +56,14 @@ export function WorkView({
   const style = presentation(c.themeCode, c.colorCode);
   const district = isDistrictOffice(c.schoolName);
   const ownSite = c.siteMode === "own";
-  const labels = categoryLabelsFor(c.schoolName);
+  const archived = work.approvalStatus === "ARCHIVED";
+  const fileOnly = isFileOnly(c.workType);
+  const labels = categoryLabelsFor(c.schoolName, c.workType);
   const sections = pageSections(
     c,
     preview,
     labels,
-    district || ownSite ? [] : lockedSections,
+    district || ownSite || fileOnly ? [] : lockedSections,
   );
   const [MainIcon, ...smallIcons] = coverIconsFor(c.subjectGroup, district);
   // The learning area comes before the subject.
@@ -85,8 +91,8 @@ export function WorkView({
       tone: "tone-amber",
     },
     {
-      label: "ปีการศึกษา",
-      value: c.academicYear,
+      label: "ช่วงเวลา",
+      value: termLabel(c),
       icon: CalendarDays,
       tone: "tone-teal",
     },
@@ -139,10 +145,18 @@ export function WorkView({
                 ) : (
                   <School size={16} aria-hidden="true" />
                 )}
-                {c.schoolName}
+                {preview || !c.schoolId ? (
+                  c.schoolName
+                ) : (
+                  <Link href={`/schools/${c.schoolId}`}>{c.schoolName}</Link>
+                )}
               </span>
               <span className="work-approval">
-                <BadgeCheck size={16} aria-hidden="true" />
+                {archived ? (
+                  <History size={16} aria-hidden="true" />
+                ) : (
+                  <BadgeCheck size={16} aria-hidden="true" />
+                )}
                 {approvalLabel(work.approvalStatus, c.schoolName)}
               </span>
             </div>
@@ -289,8 +303,16 @@ export function WorkView({
         {!sections.length && !ownSite && (
           <div className="work-empty">
             <Files size={40} aria-hidden="true" />
-            <strong>ยังไม่มีไฟล์หรือลิงก์ในชุดผลงานนี้</strong>
-            <p>เมื่อแนบไฟล์แล้ว เอกสาร วิดีโอ และรูปภาพจะแสดงตรงนี้</p>
+            <strong>
+              {archived
+                ? "ผลงานนี้มีเฉพาะข้อมูลในทะเบียน"
+                : "ยังไม่มีไฟล์หรือลิงก์ในชุดผลงานนี้"}
+            </strong>
+            <p>
+              {archived
+                ? "นำเข้าจากทะเบียนผลงานปีก่อน ซึ่งไม่ได้ใส่ลิงก์เอกสารไว้"
+                : "เมื่อแนบไฟล์แล้ว เอกสาร วิดีโอ และรูปภาพจะแสดงตรงนี้"}
+            </p>
           </div>
         )}
         {c.results && (
@@ -323,9 +345,10 @@ function OwnWebsite({
   const c = work.content;
   const href = safeLink(c.siteUrl);
   const embed = href ? embedOf(href) : null;
-  const parts = Object.keys(sectionArt).filter((key) =>
-    c.siteParts?.includes(key),
-  );
+  // A research or Best Practice website is not asked which parts it holds.
+  const parts = isFileOnly(c.workType)
+    ? []
+    : Object.keys(sectionArt).filter((key) => c.siteParts?.includes(key));
   return (
     <section className="own-site">
       {embed ? (

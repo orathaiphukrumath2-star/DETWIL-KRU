@@ -57,10 +57,10 @@ function fixture() {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) },
     DETWIL_handleError: error => ({ ok: false, error: { code: error.code || 'TEST_ERROR', message: error.message } }),
   });
-  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'LibraryService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   for (const [name, schema] of Object.entries(context.DETWIL.SHEET_SCHEMAS)) {
     const rows = [Array.from(schema)];
-    tables.set(name, { rows, getLastRow: () => rows.length, getLastColumn: () => schema.length,
+    tables.set(name, { rows, getLastRow: () => rows.length, getMaxRows: () => 1000, getLastColumn: () => schema.length,
       getRange(row, col, height = 1, width = 1) { return {
         getValues: () => Array.from({ length: height }, (_, i) => Array.from({ length: width }, (_, j) => rows[row + i - 1]?.[col + j - 1] ?? '')),
         setValues(values) { values.forEach((line, i) => { rows[row + i - 1] ||= []; line.forEach((value, j) => { rows[row + i - 1][col + j - 1] = typeof value === 'string' && /^'[=+@-]/.test(value) ? value.slice(1) : value; }); }); },
@@ -75,7 +75,7 @@ function fixture() {
   add('AUTH_CREDENTIALS', context.DETWIL_googleCredential_(user, 'google-teacher', null, user.UserID));
   const api = (action, payload = {}, token) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify({ action, payload, token, gateway }) } }).text);
   const token = api('googleLogin', { google: { sub: 'google-teacher', email: user.Email, emailVerified: true } }).data.token;
-  const content = { title: 'Teaching work', subject: 'Math', gradeLevel: 'M1', academicYear: '2569', workType: 'lesson', description: '', attachments: [{ id: 'media-link', category: 'MEDIA', title: 'Media link', url: 'https://example.org/media', isPublic: true }] };
+  const content = { title: 'Teaching work', subject: 'Math', gradeLevel: 'M1', semester: '1', academicYear: '2569', workType: 'media', description: '', attachments: [{ id: 'media-link', category: 'MEDIA', title: 'Media link', url: 'https://example.org/media', isPublic: true }] };
   const create = (patch = {}) => { const result = api('saveWork', { content: { ...content, ...patch } }, token); assert.equal(result.ok, true, JSON.stringify(result)); return result.data; };
   const attach = (work, { bytes = Buffer.from('%PDF-small'), mime = 'application/pdf', category = 'PLAN', isPublic = true, content: body = work.content, name = 'file.pdf' } = {}) => {
     const result = api('attachFile', { id: work.id, versionId: work.versionId, content: body, category, title: name, isPublic, name, mime, base64: bytes.toString('base64') }, token);
