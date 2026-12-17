@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { currentAcademicYear, semesterLabels, subjectGroups, termLabel, typeLabels, workTypes } from '../lib/works.ts';
 
 const source = file => readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8');
-const page = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const page = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const gateway = 'test-gateway-secret-0123456789-abcdef';
 const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
 
