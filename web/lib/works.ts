@@ -113,6 +113,18 @@ export type Attachment = {
   // Present only in the published snapshot, for files shared to Google's viewer.
   viewerId?: string;
 };
+// The times the teacher was supervised. Published only when the owner allows it.
+export type SupervisionRound = {
+  roundNo: number | string;
+  // YYYY-MM-DD
+  date: string;
+  supervisors: string;
+  focus: string;
+  strengths: string;
+  change: string;
+  result: string;
+};
+export type Supervision = { isPublic: boolean; rounds: SupervisionRound[] };
 export type WorkSection = { category: string; title: string; hidden: boolean };
 export type WorkContent = {
   title: string;
@@ -131,6 +143,7 @@ export type WorkContent = {
   schoolName: string;
   attachments: Attachment[];
   sections?: WorkSection[];
+  supervision?: Supervision;
   // "own": the owner already has a complete website and gives its link. Older works have no value: "system".
   siteMode?: "system" | "own";
   siteUrl?: string;

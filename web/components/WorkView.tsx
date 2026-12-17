@@ -12,6 +12,7 @@ import {
   History,
   LibraryBig,
   Lightbulb,
+  MessagesSquare,
   School,
   ShieldCheck,
   Sparkles,
@@ -39,7 +40,12 @@ import {
 } from "@/lib/presentation";
 import { embedOf, linkHost } from "@/lib/embed";
 import { isGalleryItem } from "@/lib/viewer";
-import { coverIconsFor, sectionArt } from "@/components/workArt";
+import {
+  coverIconsFor,
+  sectionArt,
+  supervisionArt,
+} from "@/components/workArt";
+import { supervisionView, thaiDate } from "@/lib/supervision";
 import { AttachmentViewer } from "@/components/AttachmentViewer";
 import { PhotoGallery } from "@/components/PhotoGallery";
 
@@ -65,6 +71,28 @@ export function WorkView({
     labels,
     district || ownSite || fileOnly ? [] : lockedSections,
   );
+  const supervision = supervisionView(c, preview);
+  // The table of contents lists the file headings, then the supervision part.
+  const toc = [
+    ...sections.map((section) => ({
+      id: section.category,
+      label: section.label,
+      count: `${section.items.length} รายการ`,
+      ...sectionArt[section.category],
+    })),
+    ...(supervision
+      ? [
+          {
+            id: "SUPERVISION",
+            label: "ข้อมูลการนิเทศ",
+            count: supervision.rounds.length
+              ? `${supervision.rounds.length} ครั้ง`
+              : `${supervision.files.length} รายการ`,
+            ...supervisionArt,
+          },
+        ]
+      : []),
+  ];
   const [MainIcon, ...smallIcons] = coverIconsFor(c.subjectGroup, district);
   // The learning area comes before the subject.
   const facts = [
@@ -203,27 +231,20 @@ export function WorkView({
         ))}
       </dl>
       {ownSite && <OwnWebsite work={work} labels={labels} />}
-      {sections.length > 1 && (
+      {toc.length > 1 && (
         <nav className="work-toc" aria-label="สารบัญ">
-          {sections.map((section, index) => {
-            const { icon: Icon, tone } = sectionArt[section.category];
-            return (
-              <a
-                key={section.category}
-                href={`#section-${section.category}`}
-                className={tone}
-              >
-                <span className="work-tile">
-                  <Icon size={22} aria-hidden="true" />
-                </span>
-                <span>
-                  <small>ส่วนที่ {index + 1}</small>
-                  <strong>{section.label}</strong>
-                  <small>{section.items.length} รายการ</small>
-                </span>
-              </a>
-            );
-          })}
+          {toc.map(({ id, label, count, icon: Icon, tone }, index) => (
+            <a key={id} href={`#section-${id}`} className={tone}>
+              <span className="work-tile">
+                <Icon size={22} aria-hidden="true" />
+              </span>
+              <span>
+                <small>ส่วนที่ {index + 1}</small>
+                <strong>{label}</strong>
+                <small>{count}</small>
+              </span>
+            </a>
+          ))}
         </nav>
       )}
       <div className="work-body">
@@ -314,6 +335,86 @@ export function WorkView({
                 : "เมื่อแนบไฟล์แล้ว เอกสาร วิดีโอ และรูปภาพจะแสดงตรงนี้"}
             </p>
           </div>
+        )}
+        {supervision && (
+          <section
+            className={`document-section supervision-section ${supervisionArt.tone}`}
+            id="section-SUPERVISION"
+          >
+            <div className="document-section-heading">
+              <span className="work-tile">
+                <MessagesSquare size={26} aria-hidden="true" />
+              </span>
+              <div>
+                <small>ส่วนที่ {sections.length + 1}</small>
+                <h2>ข้อมูลการนิเทศ</h2>
+              </div>
+              {!supervision.isPublic && (
+                <span className="hidden-section-badge">
+                  <EyeOff size={14} aria-hidden="true" /> ไม่เผยแพร่สาธารณะ
+                </span>
+              )}
+              {supervision.rounds.length > 0 && (
+                <span className="section-count">
+                  {supervision.rounds.length} ครั้ง
+                </span>
+              )}
+            </div>
+            {supervision.rounds.length > 0 && (
+              <div className="supervision-rounds">
+                {supervision.rounds.map((round, index) => (
+                  <article className="supervision-card" key={index}>
+                    <header>
+                      <strong>การนิเทศครั้งที่ {round.roundNo}</strong>
+                      {thaiDate(round.date) && (
+                        <span>
+                          <CalendarDays size={15} aria-hidden="true" />
+                          {thaiDate(round.date)}
+                        </span>
+                      )}
+                    </header>
+                    <dl>
+                      {[
+                        ["ผู้นิเทศ", round.supervisors],
+                        ["ประเด็นการนิเทศ", round.focus],
+                        ["จุดเด่น", round.strengths],
+                        ["สิ่งที่ปรับปรุง", round.change],
+                        ["ผลที่เกิดขึ้น", round.result],
+                      ]
+                        .filter(([, text]) => String(text || "").trim())
+                        .map(([label, text]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd className="preserve-text">{text}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                  </article>
+                ))}
+              </div>
+            )}
+            {supervision.files.length > 0 && (
+              <div className="viewer-list">
+                {viewerGroups(supervision.files, isGalleryItem).map((group) =>
+                  group.gallery ? (
+                    <PhotoGallery
+                      key={group.items[0].id}
+                      workId={work.id}
+                      items={group.items}
+                      preview={preview}
+                    />
+                  ) : (
+                    <AttachmentViewer
+                      key={group.items[0].id}
+                      workId={work.id}
+                      item={group.items[0]}
+                      preview={preview}
+                    />
+                  ),
+                )}
+              </div>
+            )}
+          </section>
         )}
         {c.results && (
           <section className="work-note tone-teal">

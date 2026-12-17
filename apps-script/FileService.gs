@@ -95,7 +95,7 @@ function DETWIL_editableWork_(payload, user) {
 function DETWIL_uploadStart_(payload, user) {
   var work = DETWIL_editableWork_(payload, user);
   var attachments = DETWIL_workContent_(work).attachments || [];
-  if (attachments.length >= 20 || ['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'].indexOf(payload.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหรือจำนวนหลักฐานไม่ถูกต้อง');
+  if (attachments.length >= 20 || DETWIL_ATTACHMENT_KEYS.indexOf(payload.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหรือจำนวนหลักฐานไม่ถูกต้อง');
   var title = DETWIL_workText_(payload.title, 200, true);
   var note = DETWIL_workText_(payload.note, 500, false);
   var name = DETWIL_workText_(payload.name, 180, true).replace(/[\\/\r\n]/g, '_');

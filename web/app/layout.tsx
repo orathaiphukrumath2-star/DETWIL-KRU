@@ -3,6 +3,7 @@ import { Noto_Sans_Thai, Plus_Jakarta_Sans, Prompt } from "next/font/google";
 import "./globals.css";
 import "./work-page.css";
 import "./library.css";
+import "./supervision.css";
 
 // Self-hosted at build time by next/font: no request to Google from the browser.
 // Plus Jakarta Sans renders crisp international Latin & numerals; Thai falls back seamlessly.

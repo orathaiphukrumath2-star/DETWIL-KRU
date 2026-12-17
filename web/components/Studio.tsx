@@ -12,7 +12,6 @@ import {
   Globe2,
   Eye,
   Copy,
-  Trash2,
   Paperclip,
   LogOut,
   ShieldCheck,
@@ -24,7 +23,6 @@ import {
   BookOpen,
   LoaderCircle,
   LockKeyhole,
-  ExternalLink,
   FileSpreadsheet,
   Palette,
   BadgeCheck,
@@ -37,6 +35,7 @@ import {
   Info,
   LibraryBig,
   Menu,
+  MessagesSquare,
   UserRoundCog,
   WandSparkles,
 } from "lucide-react";
@@ -66,7 +65,9 @@ import { Participation } from "@/components/Participation";
 import { MemberAdmin, MemberProfile } from "@/components/Membership";
 import { memberApi as api, MemberApiError } from "@/lib/workClient";
 import { WorkView } from "@/components/WorkView";
-import { FileDownloadButton } from "@/components/AttachmentViewer";
+import { AttachmentRows } from "@/components/AttachmentRows";
+import { SupervisionFields } from "@/components/SupervisionFields";
+import { isSupervisionFile, supervisionCategory } from "@/lib/supervision";
 import { SiteFooter } from "@/components/DeveloperCredit";
 import { GoogleSignInButton } from "@/components/GoogleSignIn";
 import { SchoolOptions } from "@/components/SchoolOptions";
@@ -82,11 +83,9 @@ import {
 } from "@/components/StudioSidebar";
 import { useDrawer } from "@/components/useDrawer";
 import {
-  attachmentHref,
   gradeLevels,
   inWorkGroup,
   lockedSections,
-  moveAttachment,
   moveSection,
   normalizeGrade,
   sectionKeys,
@@ -98,7 +97,6 @@ import {
   fileChunkBytes,
   fileMimeOf,
   fileToBase64,
-  formatBytes,
   maxFileBytes,
   officeMimes,
   uploadLargeFile,
@@ -306,13 +304,11 @@ export function Studio() {
       ),
     );
   }
-  function updateAttachment(id: string, patch: Partial<Attachment>) {
-    change(
-      "attachments",
-      content.attachments.map((item) =>
-        item.id === id ? { ...item, ...patch } : item,
-      ),
-    );
+  function openAttachmentForm(key: string) {
+    setFileCount(0);
+    setCategory(key);
+    setSource(selected ? "file" : "link");
+    setAttachmentOpen(true);
   }
   function leaveEditor() {
     if (dirty && !window.confirm("ยังมีข้อมูลที่ไม่ได้บันทึก ออกจากหน้านี้หรือไม่?"))
@@ -614,7 +610,17 @@ export function Studio() {
           content.attachments.some((item) => item.category === key),
       )
     : sectionKeys;
-  const attachTo = shownSections.includes(category) ? category : "MEDIA";
+  const attachTo =
+    category === supervisionCategory || shownSections.includes(category)
+      ? category
+      : "MEDIA";
+  const supervisionFiles = content.attachments.filter(isSupervisionFile);
+  const supervisionPublic = content.supervision?.isPublic === true;
+  // Reviewers see this part only when the owner filled it in.
+  const showSupervision =
+    !readonly ||
+    Boolean(content.supervision?.rounds?.length) ||
+    supervisionFiles.length > 0;
   // Headings that became required again, such as after the type was changed, cannot stay hidden.
   const outgoing: WorkContent = {
     ...content,
@@ -622,12 +628,16 @@ export function Studio() {
   };
   // A new work starts with one question; the form opens after the answer.
   const modeChosen = Boolean(selected || content.siteMode);
-  const showFiles = !ownSite || extraFiles || content.attachments.length > 0;
+  const showFiles =
+    !ownSite ||
+    extraFiles ||
+    content.attachments.some((item) => !isSupervisionFile(item));
   const partIds = [
     "work-mode",
     "work-info",
     ...(ownSite ? ["work-site"] : []),
     ...(showFiles ? ["work-files"] : []),
+    ...(showSupervision ? ["work-supervision"] : []),
     "work-style",
   ];
   const partNumber = (id: string) =>
@@ -698,6 +708,9 @@ export function Studio() {
         ...(ownSite
           ? [part("work-site", "เว็บไซต์ของฉัน", Globe2)]
           : [part("work-files", "ไฟล์และหัวข้อ", Paperclip)]),
+        ...(showSupervision
+          ? [part("work-supervision", "ข้อมูลการนิเทศ", MessagesSquare)]
+          : []),
         part("work-style", "รูปแบบนำเสนอ", Palette),
         ...(selected?.history?.length
           ? [part("work-history", "ประวัติการดำเนินงาน", History)]
@@ -1595,18 +1608,11 @@ export function Studio() {
                                                     content.attachments
                                                       .length >= maxAttachments
                                                   }
-                                                  onClick={() => {
-                                                    setFileCount(0);
-                                                    setCategory(
+                                                  onClick={() =>
+                                                    openAttachmentForm(
                                                       section.category,
-                                                    );
-                                                    setSource(
-                                                      selected
-                                                        ? "file"
-                                                        : "link",
-                                                    );
-                                                    setAttachmentOpen(true);
-                                                  }}
+                                                    )
+                                                  }
                                                 >
                                                   <Plus size={16} /> เพิ่มไฟล์ /
                                                   ลิงก์
@@ -1614,150 +1620,15 @@ export function Studio() {
                                               )}
                                             </div>
                                           </div>
-                                          {items.map((item, itemIndex) => (
-                                            <div
-                                              className="attachment-row attachment-row--editable"
-                                              key={item.id}
-                                            >
-                                              <Paperclip size={17} />
-                                              <div className="attachment-fields">
-                                                <input
-                                                  aria-label="ชื่อรายการที่แสดงในหน้าเว็บ"
-                                                  value={item.title}
-                                                  required
-                                                  maxLength={200}
-                                                  onChange={(e) =>
-                                                    updateAttachment(item.id, {
-                                                      title: e.target.value,
-                                                    })
-                                                  }
-                                                />
-                                                <textarea
-                                                  aria-label={`คำอธิบายใต้ ${item.title}`}
-                                                  rows={2}
-                                                  maxLength={500}
-                                                  placeholder="คำอธิบายสั้น ๆ ใต้ไฟล์ (ไม่บังคับ)"
-                                                  value={item.note || ""}
-                                                  onChange={(e) =>
-                                                    updateAttachment(item.id, {
-                                                      note: e.target.value,
-                                                    })
-                                                  }
-                                                />
-                                                <span>
-                                                  {item.fileId
-                                                    ? [
-                                                        item.fileName,
-                                                        formatBytes(item.size),
-                                                      ]
-                                                        .filter(Boolean)
-                                                        .join(" · ") || "ไฟล์แนบ"
-                                                    : item.url}
-                                                </span>
-                                              </div>
-                                              <div className="attachment-row-tools">
-                                                <button
-                                                  type="button"
-                                                  className="icon-button"
-                                                  aria-label={`เลื่อน ${item.title} ขึ้น`}
-                                                  title="เลื่อนขึ้น"
-                                                  disabled={itemIndex === 0}
-                                                  onClick={() =>
-                                                    change(
-                                                      "attachments",
-                                                      moveAttachment(
-                                                        content.attachments,
-                                                        item.id,
-                                                        -1,
-                                                      ),
-                                                    )
-                                                  }
-                                                >
-                                                  <ArrowUp size={15} />
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  className="icon-button"
-                                                  aria-label={`เลื่อน ${item.title} ลง`}
-                                                  title="เลื่อนลง"
-                                                  disabled={
-                                                    itemIndex ===
-                                                    items.length - 1
-                                                  }
-                                                  onClick={() =>
-                                                    change(
-                                                      "attachments",
-                                                      moveAttachment(
-                                                        content.attachments,
-                                                        item.id,
-                                                        1,
-                                                      ),
-                                                    )
-                                                  }
-                                                >
-                                                  <ArrowDown size={15} />
-                                                </button>
-                                                {item.fileId ? (
-                                                  <FileDownloadButton
-                                                    workId={selected?.id || ""}
-                                                    item={item}
-                                                    preview
-                                                  />
-                                                ) : (
-                                                  attachmentHref("", item) && (
-                                                    <a
-                                                      className="resource-open"
-                                                      href={attachmentHref(
-                                                        "",
-                                                        item,
-                                                      )}
-                                                      target="_blank"
-                                                      rel="noopener noreferrer"
-                                                      title={`เปิด ${item.title}`}
-                                                    >
-                                                      <ExternalLink size={17} />
-                                                      <span>เปิดเนื้อหา</span>
-                                                    </a>
-                                                  )
-                                                )}
-                                                <label className="checkbox-label">
-                                                  <input
-                                                    type="checkbox"
-                                                    checked={item.isPublic}
-                                                    onChange={(e) =>
-                                                      updateAttachment(
-                                                        item.id,
-                                                        {
-                                                          isPublic:
-                                                            e.target.checked,
-                                                        },
-                                                      )
-                                                    }
-                                                  />
-                                                  เผยแพร่
-                                                </label>
-                                                {!readonly && (
-                                                  <button
-                                                    type="button"
-                                                    className="icon-button"
-                                                    aria-label={`ลบ ${item.title}`}
-                                                    title="ลบรายการ"
-                                                    onClick={() =>
-                                                      change(
-                                                        "attachments",
-                                                        content.attachments.filter(
-                                                          (a) =>
-                                                            a.id !== item.id,
-                                                        ),
-                                                      )
-                                                    }
-                                                  >
-                                                    <Trash2 size={16} />
-                                                  </button>
-                                                )}
-                                              </div>
-                                            </div>
-                                          ))}
+                                          <AttachmentRows
+                                            workId={selected?.id || ""}
+                                            items={items}
+                                            attachments={content.attachments}
+                                            readonly={readonly}
+                                            onChange={(next) =>
+                                              change("attachments", next)
+                                            }
+                                          />
                                           {!items.length && (
                                             <p className="muted">
                                               ยังไม่มีไฟล์ในหัวข้อนี้
@@ -1766,6 +1637,67 @@ export function Studio() {
                                         </div>
                                       );
                                     })}
+                                </section>
+                              )}
+                              {showSupervision && (
+                                <section
+                                  className="editor-section supervision-part"
+                                  id="work-supervision"
+                                >
+                                  <h2>
+                                    <span className="section-number">
+                                      {partNumber("work-supervision")}
+                                    </span>
+                                    ข้อมูลการนิเทศ (ไม่บังคับ)
+                                  </h2>
+                                  <SupervisionFields
+                                    value={content.supervision}
+                                    fileCount={supervisionFiles.length}
+                                    readonly={readonly}
+                                    onChange={(value) =>
+                                      change("supervision", value)
+                                    }
+                                  >
+                                    <div className="attachment-group supervision-files">
+                                      <div className="attachment-heading">
+                                        <h3>ภาพและไฟล์การนิเทศ</h3>
+                                        {!readonly && (
+                                          <button
+                                            type="button"
+                                            className="secondary-button"
+                                            disabled={
+                                              content.attachments.length >=
+                                              maxAttachments
+                                            }
+                                            onClick={() =>
+                                              openAttachmentForm(
+                                                supervisionCategory,
+                                              )
+                                            }
+                                          >
+                                            <Plus size={16} /> เพิ่มภาพ / ไฟล์
+                                          </button>
+                                        )}
+                                      </div>
+                                      <AttachmentRows
+                                        workId={selected?.id || ""}
+                                        items={supervisionFiles}
+                                        attachments={content.attachments}
+                                        readonly={readonly}
+                                        showPublic={supervisionPublic}
+                                        onChange={(next) =>
+                                          change("attachments", next)
+                                        }
+                                      />
+                                      <p className="muted">
+                                        {supervisionFiles.length
+                                          ? ""
+                                          : "ยังไม่มีภาพการนิเทศ · "}
+                                        ภาพที่เห็นหน้านักเรียนชัดเจน
+                                        ควรได้รับอนุญาตจากโรงเรียนหรือผู้ปกครองก่อนเผยแพร่
+                                      </p>
+                                    </div>
+                                  </SupervisionFields>
                                 </section>
                               )}
                               <section
@@ -1794,7 +1726,13 @@ export function Studio() {
                           onSubmit={addAttachment}
                         >
                           <div className="panel-heading">
-                            <h2>{fileOnly ? "เพิ่มไฟล์ผลงาน" : "เพิ่มหลักฐาน"}</h2>
+                            <h2>
+                              {attachTo === supervisionCategory
+                                ? "เพิ่มภาพ / ไฟล์การนิเทศ"
+                                : fileOnly
+                                  ? "เพิ่มไฟล์ผลงาน"
+                                  : "เพิ่มหลักฐาน"}
+                            </h2>
                             <button
                               type="button"
                               className="icon-button"
@@ -1806,21 +1744,24 @@ export function Studio() {
                             </button>
                           </div>
                           <div className="form-grid">
-                            {shownSections.length > 1 && (
-                              <label>
-                                ประเภทหลักฐาน
-                                <select
-                                  value={attachTo}
-                                  onChange={(e) => setCategory(e.target.value)}
-                                >
-                                  {shownSections.map((key) => (
-                                    <option key={key} value={key}>
-                                      {categoryLabels[key]}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            )}
+                            {shownSections.length > 1 &&
+                              attachTo !== supervisionCategory && (
+                                <label>
+                                  ประเภทหลักฐาน
+                                  <select
+                                    value={attachTo}
+                                    onChange={(e) =>
+                                      setCategory(e.target.value)
+                                    }
+                                  >
+                                    {shownSections.map((key) => (
+                                      <option key={key} value={key}>
+                                        {categoryLabels[key]}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              )}
                             <label>
                               ชื่อรายการที่แสดงในหน้าเว็บ
                               <input
@@ -1908,19 +1849,26 @@ export function Studio() {
                               disabled={source === "file" && fileCount > 1}
                             />
                           </label>
-                          <label className="checkbox-label">
-                            <input
-                              name="isPublic"
-                              type="checkbox"
-                              key={`${attachTo}-${anyFile}`}
-                              defaultChecked={
-                                anyFile ||
-                                attachTo === "PLAN" ||
-                                attachTo === "MEDIA"
-                              }
-                            />
-                            อนุญาตเผยแพร่หลักฐานนี้สาธารณะ
-                          </label>
+                          {attachTo === supervisionCategory &&
+                          !supervisionPublic ? (
+                            // The whole part stays private until the owner publishes it; then each photo can still be held back.
+                            <input type="hidden" name="isPublic" value="on" />
+                          ) : (
+                            <label className="checkbox-label">
+                              <input
+                                name="isPublic"
+                                type="checkbox"
+                                key={`${attachTo}-${anyFile}`}
+                                defaultChecked={
+                                  anyFile ||
+                                  attachTo === "PLAN" ||
+                                  attachTo === "MEDIA" ||
+                                  attachTo === supervisionCategory
+                                }
+                              />
+                              อนุญาตเผยแพร่หลักฐานนี้สาธารณะ
+                            </label>
+                          )}
                           {upload && (
                             <div className="upload-progress" role="status">
                               <progress value={upload.value} max={1} />

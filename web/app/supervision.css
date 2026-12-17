@@ -1,0 +1,33 @@
+/* The optional supervision part: the form in the studio and the block on the work page. */
+.supervision-start, .supervision-remove { justify-self: start; }
+.supervision-remove { min-height: 36px; padding: 7px 12px; font-size: 12.5px; color: #ac4257; }
+.supervision-public { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--card-border); border-radius: 16px; background: #f4fbf8; }
+.studio-container .supervision-public .checkbox-label { font-weight: 600; }
+.editor-main fieldset.supervision-round, .supervision-round { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 14px 18px 18px; border: 1px solid var(--card-border); border-radius: 18px; background: #fff; }
+.supervision-round legend { padding: 0 8px; color: var(--green-900); font-family: var(--font-head); font-size: 15px; font-weight: 600; }
+.supervision-grid { display: grid; grid-template-columns: 96px 210px minmax(0, 1fr); gap: 14px; align-items: start; }
+.supervision-texts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.supervision-files { padding-bottom: 0; border-bottom: 0; }
+.supervision-files h3 { font-size: 15px; color: var(--green-900); }
+@media (max-width: 900px) {
+  .supervision-texts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .supervision-grid { grid-template-columns: 96px minmax(0, 1fr); }
+  .supervision-grid > label:last-child { grid-column: 1 / -1; }
+}
+
+.supervision-rounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; padding: 24px; }
+.supervision-card { min-width: 0; padding: 18px 20px; border: 1px solid var(--lip); border-radius: 20px; background: linear-gradient(165deg, #fff 12%, var(--tint)); }
+.supervision-card header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px dashed var(--lip); }
+.supervision-card header strong { color: var(--accent); font-family: var(--font-head); font-size: 16px; }
+.supervision-card header span { display: inline-flex; align-items: center; gap: 6px; color: #3f5b63; font-size: 13.5px; }
+.supervision-card dl { display: grid; gap: 10px; margin: 0; }
+.supervision-card dt { color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.supervision-card dd { margin: 2px 0 0; font-size: 14.5px; line-height: 1.85; overflow-wrap: anywhere; }
+.supervision-rounds + .viewer-list { padding-top: 0; }
+.theme-editorial .supervision-card { border-radius: 6px; background: #fff; }
+@container (max-width: 640px) {
+  .supervision-rounds { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+  .supervision-card { padding: 14px 16px; }
+}

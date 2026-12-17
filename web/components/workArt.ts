@@ -20,6 +20,7 @@ import {
   Lightbulb,
   Map,
   MessageCircle,
+  MessagesSquare,
   MonitorPlay,
   Music,
   Palette,
@@ -66,3 +67,5 @@ export const sectionArt: Record<string, { icon: LucideIcon; tone: string }> = {
   STUDENT: { icon: GraduationCap, tone: "tone-amber" },
   EVIDENCE: { icon: Trophy, tone: "tone-rose" },
 };
+// The optional supervision part, kept apart because it is not a file heading the owner can move.
+export const supervisionArt = { icon: MessagesSquare, tone: "tone-teal" };

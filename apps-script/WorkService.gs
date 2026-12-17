@@ -9,6 +9,9 @@ var DETWIL_SUBJECT_GROUPS = ['ภาษาไทย', 'คณิตศาสต�
 // Menu groups of a member's own works. "public" is a separate filter because it overlaps these.
 var DETWIL_WORK_GROUPS = { draft: ['DRAFT', 'RETURNED', 'REJECTED'], pending: ['SCHOOL_PENDING', 'DISTRICT_PENDING'], approved: ['SCHOOL_APPROVED', 'DISTRICT_APPROVED'] };
 var DETWIL_SECTION_KEYS = ['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'];
+// Photos and files of the optional supervision part belong to that part, not to a page heading.
+var DETWIL_ATTACHMENT_KEYS = DETWIL_SECTION_KEYS.concat('SUPERVISION');
+var DETWIL_SUPERVISION_MAX = 6;
 
 function DETWIL_workError_(code, message) {
   var error = new Error(message);
@@ -196,10 +199,10 @@ function DETWIL_cleanSite_(value) {
 // Any one file or link is enough for district staff, and for a research or Best Practice work.
 function DETWIL_anyFile_(content) { return DETWIL_FILE_ONLY_TYPES.indexOf(content.workType) >= 0 || DETWIL_isDistrictOffice_(content.schoolName); }
 
-// Teaching media and classroom works need a plan and teaching media.
+// Teaching media and classroom works need a plan and teaching media. Supervision photos never count.
 function DETWIL_requireEvidence_(content, isReady) {
   if (content.siteMode === 'own') return Boolean(content.siteUrl) && (DETWIL_anyFile_(content) || ['PLAN', 'MEDIA'].every(function(key) { return (content.siteParts || []).indexOf(key) >= 0; }));
-  var ready = content.attachments.filter(isReady);
+  var ready = content.attachments.filter(function(a) { return a.category !== 'SUPERVISION' && isReady(a); });
   if (DETWIL_anyFile_(content)) return ready.length > 0;
   return ready.some(function(a) { return a.category === 'PLAN'; }) && ready.some(function(a) { return a.category === 'MEDIA'; });
 }
@@ -237,7 +240,7 @@ function DETWIL_cleanContent_(input, user, work) {
   content.sections = DETWIL_cleanSections_(value.sections, content.siteMode === 'own' || DETWIL_anyFile_(content));
   if (!Array.isArray(value.attachments) || value.attachments.length > 20) DETWIL_workError_('VALIDATION', 'แนบหลักฐานได้ไม่เกิน 20 รายการ');
   content.attachments = value.attachments.map(function(item) {
-    if (!item || typeof item !== 'object' || DETWIL_SECTION_KEYS.indexOf(item.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหลักฐานไม่ถูกต้อง');
+    if (!item || typeof item !== 'object' || DETWIL_ATTACHMENT_KEYS.indexOf(item.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหลักฐานไม่ถูกต้อง');
     var attachment = { id: DETWIL_workText_(item.id || DETWIL_uuid(), 80, true), category: item.category, title: DETWIL_workText_(item.title, 200, true), note: DETWIL_workText_(item.note, 500, false), isPublic: item.isPublic === true, url: '', fileId: '' };
     if (item.fileId) {
       var file = DETWIL_findFirstByField('FILES', 'FileRecordID', String(item.fileId));
@@ -252,8 +255,41 @@ function DETWIL_cleanContent_(input, user, work) {
     }
     return attachment;
   });
+  var supervision = DETWIL_cleanSupervision_(value.supervision, content.attachments.some(function(a) { return a.category === 'SUPERVISION'; }));
+  if (supervision) content.supervision = supervision;
   if (JSON.stringify(content).length > 40000) DETWIL_workError_('VALIDATION', 'ข้อมูลยาวเกินขนาดที่เก็บในชีตได้');
   return content;
+}
+
+// Optional record of the times the teacher was supervised. The owner decides whether it is published.
+// The fields follow NK SISM (round_no, held_at, focus, strengths, change) so both can be linked later.
+function DETWIL_cleanSupervision_(input, hasFiles) {
+  var value = input == null ? {} : input;
+  var list = value.rounds == null ? [] : value.rounds;
+  if (typeof value !== 'object' || !Array.isArray(list)) DETWIL_workError_('VALIDATION', 'ข้อมูลการนิเทศไม่ถูกต้อง');
+  if (list.length > DETWIL_SUPERVISION_MAX) DETWIL_workError_('VALIDATION', 'บันทึกการนิเทศได้ไม่เกิน ' + DETWIL_SUPERVISION_MAX + ' ครั้ง');
+  if (!list.length && !hasFiles) return null;
+  return { isPublic: value.isPublic === true, rounds: list.map(function(item, index) {
+    var round = item || {};
+    var place = 'ข้อมูลการนิเทศรายการที่ ' + (index + 1) + ': ';
+    var text = function(field, label, limit, required) {
+      var result = String(round[field] == null ? '' : round[field]).trim();
+      if (required && !result) DETWIL_workError_('VALIDATION', place + 'กรุณากรอก' + label);
+      if (result.length > limit) DETWIL_workError_('VALIDATION', place + label + 'ยาวเกิน ' + limit + ' ตัวอักษร');
+      return result;
+    };
+    var roundNo = Number(text('roundNo', 'ครั้งที่', 3, true));
+    if (!(roundNo >= 1 && roundNo <= 99 && roundNo % 1 === 0)) DETWIL_workError_('VALIDATION', place + 'ครั้งที่ต้องเป็นตัวเลข 1–99');
+    var date = text('date', 'วันที่นิเทศ', 10, true);
+    var time = /^20\d{2}-\d{2}-\d{2}$/.test(date) ? Date.parse(date + 'T00:00:00Z') : NaN;
+    if (isNaN(time) || new Date(time).toISOString().slice(0, 10) !== date) DETWIL_workError_('VALIDATION', place + 'วันที่นิเทศไม่ถูกต้อง');
+    if (time > Date.now() + 7 * 3600000) DETWIL_workError_('VALIDATION', place + 'วันที่นิเทศต้องไม่เกินวันนี้');
+    return {
+      roundNo: roundNo, date: date,
+      supervisors: text('supervisors', 'ผู้นิเทศ', 300, true), focus: text('focus', 'ประเด็นการนิเทศ', 1000, true),
+      strengths: text('strengths', 'จุดเด่น', 1000, false), change: text('change', 'สิ่งที่ปรับปรุง', 1000, false), result: text('result', 'ผลที่เกิดขึ้น', 1000, false)
+    };
+  }) };
 }
 
 // Page outline: the order, heading text and visibility of the four file groups.
@@ -276,6 +312,7 @@ function DETWIL_cleanSections_(input, mayHideAll) {
 function DETWIL_hiddenSections_(content) {
   var hidden = {};
   (content.sections || []).forEach(function(section) { if (section.hidden === true) hidden[section.category] = true; });
+  if (!content.supervision || content.supervision.isPublic !== true) hidden.SUPERVISION = true;
   return hidden;
 }
 
@@ -363,6 +400,7 @@ function DETWIL_workflow_(payload, user) {
     var hidden = DETWIL_hiddenSections_(publicContent);
     if (!DETWIL_requireEvidence_(content, function(a) { return a.isPublic && !hidden[a.category]; })) DETWIL_workError_('VALIDATION', DETWIL_anyFile_(content) ? 'กรุณาอนุญาตเผยแพร่ไฟล์หรือลิงก์อย่างน้อย 1 รายการ' : 'กรุณาอนุญาตเผยแพร่แผนการสอนและสื่ออย่างน้อยประเภทละ 1 รายการ');
     publicContent.attachments = publicContent.attachments.filter(function(a) { return a.isPublic && !hidden[a.category]; });
+    if (hidden.SUPERVISION) delete publicContent.supervision;
     publicContent = DETWIL_shareForPublication_(work, publicContent);
     work.IsPublic = 'TRUE'; work.PublishedVersionID = work.CurrentVersionID; work.PublishedJson = JSON.stringify(publicContent);
   } else if (action === 'UNPUBLISH') {
@@ -390,7 +428,7 @@ function DETWIL_attachFile_(payload, user) {
   DETWIL_requireOwner_(user, work);
   if (payload.versionId !== work.CurrentVersionID) DETWIL_workError_('CONFLICT', 'รุ่นผลงานเปลี่ยนแล้ว กรุณาโหลดใหม่ก่อนอัปโหลด');
   var content = DETWIL_cleanContent_(payload.content, user, work);
-  if (content.attachments.length >= 20 || ['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'].indexOf(payload.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหรือจำนวนหลักฐานไม่ถูกต้อง');
+  if (content.attachments.length >= 20 || DETWIL_ATTACHMENT_KEYS.indexOf(payload.category) < 0) DETWIL_workError_('VALIDATION', 'ประเภทหรือจำนวนหลักฐานไม่ถูกต้อง');
   var title = DETWIL_workText_(payload.title, 200, true);
   var note = DETWIL_workText_(payload.note, 500, false);
   var uploaded = DETWIL_uploadFile_(payload, user);
