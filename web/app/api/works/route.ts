@@ -73,7 +73,10 @@ export async function GET(request: NextRequest) {
       type: params.get("type"),
       group: params.get("group"),
       year: params.get("year"),
+      grade: params.get("grade"),
+      semester: params.get("semester"),
       page: params.get("page"),
+      size: params.get("size"),
     });
     return NextResponse.json(
       { ok: true, data },

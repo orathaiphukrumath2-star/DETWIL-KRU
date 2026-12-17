@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Award,
   BadgeCheck,
+  BookCopy,
   BookOpen,
   Building2,
   LogIn,
@@ -52,6 +53,13 @@ const navigation = [
   { id: "dashboard", label: "ภาพรวมผลงาน", icon: ChartColumn },
   { id: "works", label: "คลังสื่อและนวัตกรรม", icon: LibraryBig },
   { id: "schools", label: "คลังสื่อและนวัตกรรมโรงเรียน", icon: School },
+  // A page of its own, not a part of this page.
+  {
+    id: "subjects",
+    label: "คลังสื่อกลุ่มสาระการเรียนรู้",
+    icon: BookCopy,
+    href: "/subjects",
+  },
   { id: "objectives", label: "วัตถุประสงค์", icon: Target },
 ];
 
@@ -274,10 +282,10 @@ export function Dashboard({
         </div>
         <p className="nav-caption">พื้นที่การเรียนรู้ร่วมกัน</p>
         <nav className="nav-list">
-          {navigation.map(({ id, label, icon: Icon }) => (
+          {navigation.map(({ id, label, icon: Icon, href }) => (
             <a
               key={id}
-              href={`#${id}`}
+              href={href || `#${id}`}
               className={`nav-link ${activeSection === id ? "nav-link--active" : ""}`}
               aria-current={activeSection === id ? "location" : undefined}
               onClick={() => {

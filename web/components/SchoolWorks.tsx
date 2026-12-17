@@ -289,7 +289,14 @@ export function SchoolWorks({ id }: { id: string }) {
   );
 }
 
-function WorkCard({ work }: { work: PublicSummary }) {
+/** One published work. The subject library also names its school, since it mixes schools. */
+export function WorkCard({
+  work,
+  showSchool = false,
+}: {
+  work: PublicSummary;
+  showSchool?: boolean;
+}) {
   const { icon: Icon, tone } = workTypeArt(work.workType);
   const archived = work.approvalStatus === "ARCHIVED";
   return (
@@ -308,6 +315,11 @@ function WorkCard({ work }: { work: PublicSummary }) {
         <li>
           <UserRound size={15} aria-hidden="true" /> {work.authorName}
         </li>
+        {showSchool && work.schoolName && (
+          <li>
+            <School size={15} aria-hidden="true" /> {work.schoolName}
+          </li>
+        )}
         {subjectTags(work).length > 0 && (
           <li>
             <LibraryBig size={15} aria-hidden="true" />

@@ -240,7 +240,13 @@ export type PublicList = {
   items: PublicSummary[];
   total: number;
   page: number;
+  // Works on one page; 20 unless the page asked for more, up to 100.
+  size?: number;
   counts: Record<string, number>;
+  // Works of each learning area, grade and semester under the other filters. Absent before 0.14.
+  groups?: Record<string, number>;
+  grades?: Record<string, number>;
+  semesters?: Record<string, number>;
   // Academic years that have published works, newest first.
   years: string[];
   schoolApproved: number;

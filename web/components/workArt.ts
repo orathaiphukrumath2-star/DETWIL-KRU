@@ -53,6 +53,19 @@ const coverIcons: Record<string, LucideIcon[]> = {
   ภาษาต่างประเทศ: [Languages, Plane, MessageCircle, Earth],
   กิจกรรมพัฒนาผู้เรียน: [Tent, Compass, Users, HandHeart],
 };
+// A light and a deep shade for each learning area, for its card in the subject library.
+// The names sit under the picture on white, so neither shade has to carry text.
+export const areaColors: Record<string, [string, string]> = {
+  ภาษาไทย: ["#fb7185", "#be123c"],
+  คณิตศาสตร์: ["#60a5fa", "#1d4ed8"],
+  วิทยาศาสตร์และเทคโนโลยี: ["#22d3ee", "#0e7490"],
+  "สังคมศึกษา ศาสนา และวัฒนธรรม": ["#fbbf24", "#b45309"],
+  สุขศึกษาและพลศึกษา: ["#4ade80", "#15803d"],
+  ศิลปะ: ["#e879f9", "#a21caf"],
+  การงานอาชีพ: ["#fb923c", "#c2410c"],
+  ภาษาต่างประเทศ: ["#818cf8", "#4338ca"],
+  กิจกรรมพัฒนาผู้เรียน: ["#2dd4bf", "#0f766e"],
+};
 const schoolIcons = [GraduationCap, Lightbulb, Star, BookOpenText];
 const officeIcons = [Building2, Target, ChartColumn, Lightbulb];
 

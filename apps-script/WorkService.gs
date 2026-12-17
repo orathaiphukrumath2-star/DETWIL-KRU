@@ -481,11 +481,25 @@ function DETWIL_workApi_(action, payload, token) {
       var summaries = works.map(function(w) { var c = JSON.parse(w.PublishedJson); return { id: w.WorkID, title: c.title, authorName: c.authorName, schoolId: w.SchoolID, schoolName: c.schoolName, subjectGroup: c.subjectGroup || '', subject: c.subject, gradeLevel: c.gradeLevel, semester: c.semester || '', academicYear: c.academicYear, workType: c.workType, approvalStatus: DETWIL_isArchive_(w) ? 'ARCHIVED' : 'DISTRICT_APPROVED' }; });
       var years = DETWIL_yearList_(summaries.map(function(w) { return w.academicYear; }));
       var query = String(payload.search || '').toLowerCase().slice(0, 200);
-      summaries = summaries.filter(function(w) { return (!payload.year || payload.year === 'all' || w.academicYear === payload.year) && (!payload.type || payload.type === 'all' || w.workType === payload.type) && (!payload.group || payload.group === 'all' || w.subjectGroup === payload.group) && (!query || [w.title, w.authorName, w.schoolName].join(' ').toLowerCase().indexOf(query) >= 0); });
+      // One test per filter, so the count of learning areas, grades or semesters can leave its own filter out.
+      // A semester filter of 'all' asks for works that span the whole year; an empty one asks for every semester.
+      var filters = {
+        year: function(w) { return !payload.year || payload.year === 'all' || w.academicYear === payload.year; },
+        type: function(w) { return !payload.type || payload.type === 'all' || w.workType === payload.type; },
+        group: function(w) { return !payload.group || payload.group === 'all' || w.subjectGroup === payload.group; },
+        grade: function(w) { return !payload.grade || payload.grade === 'all' || w.gradeLevel === payload.grade; },
+        semester: function(w) { return !payload.semester || w.semester === String(payload.semester); },
+        search: function(w) { return !query || [w.title, w.authorName, w.schoolName].join(' ').toLowerCase().indexOf(query) >= 0; }
+      };
+      var passing = function(skip) { return summaries.filter(function(w) { return Object.keys(filters).every(function(name) { return name === skip || filters[name](w); }); }); };
+      var tally = function(list, field) { var n = {}; list.forEach(function(w) { if (w[field]) n[w[field]] = (n[w[field]] || 0) + 1; }); return n; };
+      var groups = tally(passing('group'), 'subjectGroup'), grades = tally(passing('grade'), 'gradeLevel'), semesters = tally(passing('semester'), 'semester');
+      summaries = passing('');
       var page = Math.max(1, Math.min(10000, Math.floor(Number(payload.page) || 1)));
+      var size = Math.max(1, Math.min(100, Math.floor(Number(payload.size) || 20)));
       var counts = {}; summaries.forEach(function(w) { counts[w.workType] = (counts[w.workType] || 0) + 1; });
       summaries.reverse();
-      return DETWIL_jsonSuccess({ items: summaries.slice((page - 1) * 20, page * 20), total: summaries.length, page: page, counts: counts, years: years, schoolApproved: summaries.filter(function(s) { return s.approvalStatus === 'SCHOOL_APPROVED' || s.approvalStatus === 'DISTRICT_APPROVED'; }).length, districtApproved: summaries.filter(function(s) { return s.approvalStatus === 'DISTRICT_APPROVED'; }).length });
+      return DETWIL_jsonSuccess({ items: summaries.slice((page - 1) * size, page * size), total: summaries.length, page: page, size: size, counts: counts, groups: groups, grades: grades, semesters: semesters, years: years, schoolApproved: summaries.filter(function(s) { return s.approvalStatus === 'SCHOOL_APPROVED' || s.approvalStatus === 'DISTRICT_APPROVED'; }).length, districtApproved: summaries.filter(function(s) { return s.approvalStatus === 'DISTRICT_APPROVED'; }).length });
     }
     if (action === 'publicSchools') return DETWIL_jsonSuccess(DETWIL_publicSchools_(payload));
     if (action === 'publicWork') return DETWIL_jsonSuccess(DETWIL_publicProjection_(DETWIL_workRow_(payload.id)));
