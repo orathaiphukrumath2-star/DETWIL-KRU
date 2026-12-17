@@ -52,6 +52,13 @@ function Photo({
   useEffect(() => {
     onSource(item.id, { small, large });
   }, [item.id, small, large, onSource]);
+  // The page arrives with the image already loading. If it fails before React attaches onError,
+  // that error is lost and the photo stays broken, so load it once more now that the handler is there.
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const element = image.current;
+    if (element?.complete && element.naturalWidth === 0) element.src = small;
+  }, [small]);
   const caption = photoCaption(item);
 
   return (
@@ -79,6 +86,7 @@ function Photo({
             aria-label={`ดูภาพ ${item.title}`}
           >
             <img
+              ref={image}
               src={small}
               alt={item.title}
               loading="lazy"

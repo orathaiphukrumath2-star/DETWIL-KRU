@@ -150,6 +150,13 @@ test('neighbouring photos share one gallery and other files keep their own viewe
   assert.deepEqual(viewerGroups([], () => true), []);
 });
 
+test('a photo that failed before the page was ready is loaded again so its fallback can run', () => {
+  const gallery = readFileSync(new URL('../components/PhotoGallery.tsx', import.meta.url), 'utf8');
+  assert.match(gallery, /<img\s+ref=\{image\}\s+src=\{small\}/, 'the photo in the grid carries the ref');
+  assert.match(gallery, /if \(element\?\.complete && element\.naturalWidth === 0\) element\.src = small;\s*\}, \[small\]\);/, 'a broken photo is asked for again after hydration');
+  assert.match(gallery, /onError=\{\(\) =>\s*shared\.small \? setSharedFailed\(true\) : setBroken\(true\)\s*\}/, 'the second failure still switches to the checked file route');
+});
+
 test('district headings do not name lesson plans and may be hidden', () => {
   assert.doesNotMatch(Object.values(categoryLabelsFor('สพม.หนองคาย')).join(), /แผนการจัดการเรียนรู้|ผู้เรียน/);
   assert.match(categoryLabelsFor('ท่าบ่อ').PLAN, /แผนการจัดการเรียนรู้/);
