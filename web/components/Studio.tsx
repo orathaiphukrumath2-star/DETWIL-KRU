@@ -28,6 +28,7 @@ import {
   FileSpreadsheet,
   Palette,
   BadgeCheck,
+  ChartColumn,
   Clock,
   FilePenLine,
   FolderKanban,
@@ -61,6 +62,7 @@ import {
   type Workspace,
 } from "@/lib/works";
 import { ArchiveImport } from "@/components/ArchiveImport";
+import { Participation } from "@/components/Participation";
 import { MemberAdmin, MemberProfile } from "@/components/Membership";
 import { memberApi as api, MemberApiError } from "@/lib/workClient";
 import { WorkView } from "@/components/WorkView";
@@ -313,7 +315,7 @@ export function Studio() {
     );
   }
   function leaveEditor() {
-    if (dirty && !window.confirm("ยังมีข้อมูลที่ไม่ได้บันทึก ออกจากผลงานนี้หรือไม่?"))
+    if (dirty && !window.confirm("ยังมีข้อมูลที่ไม่ได้บันทึก ออกจากหน้านี้หรือไม่?"))
       return false;
     setEditing(false);
     setSelected(null);
@@ -670,9 +672,12 @@ export function Studio() {
         ? "โรงเรียนและบัญชีผู้ใช้"
         : tab === "archive"
           ? "นำเข้าผลงานปีก่อน"
-          : tab === "profile"
-            ? "บัญชีและบทบาท"
-            : ownMenu.find((item) => item.id === group)?.label || "ผลงานของฉัน";
+          : tab === "participation"
+            ? "การมีส่วนร่วมของโรงเรียน"
+            : tab === "profile"
+              ? "บัญชีและบทบาท"
+              : ownMenu.find((item) => item.id === group)?.label ||
+                "ผลงานของฉัน";
   const part = (
     id: string,
     label: string,
@@ -738,6 +743,17 @@ export function Studio() {
           active: !editing && tab === "queue",
           onSelect: () => openTab("queue"),
         },
+        ...(user?.role !== "SCHOOL_ADMIN"
+          ? [
+              {
+                id: "participation",
+                label: "ร้อยละการมีส่วนร่วม",
+                icon: ChartColumn,
+                active: !editing && tab === "participation",
+                onSelect: () => openTab("participation"),
+              },
+            ]
+          : []),
         ...(["SUPER_ADMIN", "AREA_ADMIN"].includes(user?.role || "")
           ? [
               {
@@ -996,6 +1012,8 @@ export function Studio() {
                     </>
                   ) : tab === "archive" ? (
                     <ArchiveImport />
+                  ) : tab === "participation" ? (
+                    <Participation onDirty={setDirty} />
                   ) : tab === "profile" ? (
                     <MemberProfile
                       user={user}

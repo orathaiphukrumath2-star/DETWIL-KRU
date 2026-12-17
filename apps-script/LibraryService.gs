@@ -18,11 +18,12 @@ function DETWIL_academicYear_() {
 
 function DETWIL_nameKey_(value) { return String(value == null ? '' : value).replace(/\s+/g, '').toLowerCase(); }
 
-// Anyone may open this page, so a work that is not published yet counts only as a number:
-// its title and its teacher's name are never part of the answer.
-function DETWIL_publicSchools_(payload) {
-  var logs = DETWIL_readAll('WORKFLOW_LOG');
-  var approvals = DETWIL_approvalIndex_(logs);
+// The same teacher may be written with or without a title. A letter must follow the title, so that
+// a first name that only starts like one stays whole.
+function DETWIL_teacherKey_(value) { return DETWIL_nameKey_(value).replace(/^(?:นางสาว|น\.ส\.|นาย|นาง|ว่าที่(?:ร้อยตรี|ร้อยโท|ร้อยเอก|ร\.ต\.|ร\.ท\.|ร\.อ\.)(?:หญิง)?|ดร\.|ครู)(?=[ก-ฮเ-ไa-z])/, ''); }
+
+// The works that were sent to a school for review.
+function DETWIL_sentWorks_(logs) {
   var sent = {};
   logs.forEach(function(log) {
     if (log.RecordType !== 'WORK') return;
@@ -30,6 +31,15 @@ function DETWIL_publicSchools_(payload) {
     // Taken back before the school looked at it: the same as never sent.
     if (log.Action === 'WITHDRAW' && log.ToApprovalStatus === 'DRAFT') sent[log.RecordID] = false;
   });
+  return sent;
+}
+
+// Anyone may open this page, so a work that is not published yet counts only as a number:
+// its title and its teacher's name are never part of the answer.
+function DETWIL_publicSchools_(payload) {
+  var logs = DETWIL_readAll('WORKFLOW_LOG');
+  var approvals = DETWIL_approvalIndex_(logs);
+  var sent = DETWIL_sentWorks_(logs);
   var year = /^25\d{2}$/.test(String(payload.year)) ? String(payload.year) : '';
   var schools = DETWIL_readAll('SCHOOLS').filter(function(s) { return s.Status === 'ACTIVE' && !DETWIL_bool(s.IsDeleted) && (!payload.school || s.SchoolID === payload.school); });
   if (payload.school && !schools.length) DETWIL_workError_('NOT_FOUND', 'ไม่พบโรงเรียนนี้');
@@ -45,14 +55,16 @@ function DETWIL_publicSchools_(payload) {
     years.push(work.AcademicYear);
     if (year && String(work.AcademicYear) !== year) return;
     var name = String(work.AuthorName || '').trim();
-    var key = DETWIL_nameKey_(name);
+    var teacherKey = DETWIL_teacherKey_(name);
     school.item.submitted += 1;
-    school.names[key] = true;
-    allNames[work.SchoolID + ':' + key] = true;
+    school.names[teacherKey] = true;
+    allNames[work.SchoolID + ':' + teacherKey] = true;
     if (!published) return;
     school.item.published += 1;
     if (DETWIL_isArchive_(work)) school.item.archived += 1;
     school.item.counts[work.WorkType] = (school.item.counts[work.WorkType] || 0) + 1;
+    // The page finds a teacher's works by the name as written, so this list keeps each spelling.
+    var key = DETWIL_nameKey_(name);
     var teacher = school.published[key] = school.published[key] || { name: name, published: 0 };
     teacher.published += 1;
   });

@@ -1,4 +1,4 @@
-var DETWIL_WORK_ACTIONS = ['googleLogin', 'publicWorks', 'publicWork', 'session', 'workspace', 'logout', 'myWorks', 'getWork', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'uploadStart', 'uploadChunk', 'filePreview', 'downloadFile', 'adminData', 'saveSchool', 'createUser', 'publicSchools', 'archiveData', 'archiveImport', 'archiveDelete'];
+var DETWIL_WORK_ACTIONS = ['googleLogin', 'publicWorks', 'publicWork', 'session', 'workspace', 'logout', 'myWorks', 'getWork', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'uploadStart', 'uploadChunk', 'filePreview', 'downloadFile', 'adminData', 'saveSchool', 'createUser', 'publicSchools', 'archiveData', 'archiveImport', 'archiveDelete', 'participationData', 'participationSave'];
 // Works saved before version 0.11.0 can still hold 'lesson'; their owner picks one of these at the next save.
 var DETWIL_WORK_TYPES = ['media', 'classroom', 'research', 'bestpractice'];
 // For these types the work is the finished document itself, so no lesson plan or teaching media goes with it.
@@ -457,7 +457,7 @@ function DETWIL_workApi_(action, payload, token) {
       if (typeof DETWIL_refreshReads_ === 'function') DETWIL_refreshReads_();
       return DETWIL_jsonSuccess(DETWIL_googleLogin_(payload));
     }
-    if (['createUser', 'saveSchool', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'archiveDelete'].indexOf(action) >= 0 || (action === 'archiveImport' && payload.check !== true)) {
+    if (['createUser', 'saveSchool', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'archiveDelete', 'participationSave'].indexOf(action) >= 0 || (action === 'archiveImport' && payload.check !== true)) {
       lock = LockService.getScriptLock(); lock.waitLock(30000);
       if (typeof DETWIL_refreshReads_ === 'function') DETWIL_refreshReads_();
     }
@@ -510,6 +510,8 @@ function DETWIL_workApi_(action, payload, token) {
     if (action === 'archiveData') return DETWIL_jsonSuccess(DETWIL_archiveData_(user));
     if (action === 'archiveImport') return DETWIL_jsonSuccess(DETWIL_archiveImport_(payload, user));
     if (action === 'archiveDelete') return DETWIL_jsonSuccess(DETWIL_archiveDelete_(payload, user));
+    if (action === 'participationData') return DETWIL_jsonSuccess(DETWIL_participationData_(user));
+    if (action === 'participationSave') return DETWIL_jsonSuccess(DETWIL_participationSave_(payload, user));
     if (action === 'saveWork') return DETWIL_jsonSuccess(DETWIL_saveWork_(payload, user));
     if (action === 'workflow') return DETWIL_jsonSuccess(DETWIL_workflow_(payload, user));
     if (action === 'uploadFile') return DETWIL_jsonSuccess(DETWIL_uploadFile_(payload, user));

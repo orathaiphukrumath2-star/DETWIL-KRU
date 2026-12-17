@@ -132,3 +132,57 @@
   .import-batches li { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .school-card, .library-work { transition: none; } }
+
+/* Participation: the rate of each school, and the form for the number of teachers. */
+.participation-round { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; padding: 16px 20px; border: 1px solid var(--card-border); border-radius: 20px; background: #fff; box-shadow: var(--shadow-card); }
+.participation-round p { display: flex; align-items: center; gap: 10px; flex: 1 1 300px; min-width: 0; color: var(--green-900); font-size: 14.5px; }
+.participation-round svg { flex: none; }
+.participation-filters { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.participation-filters label { flex: 1 1 210px; max-width: 320px; }
+.participation-card { padding: 26px; border: 1px solid var(--card-border); border-radius: 24px; background: #fff; box-shadow: var(--shadow-card); }
+.participation-card h2 { color: var(--green-900); font-size: 19px; }
+.participation-card p.muted { max-width: 95ch; font-size: 13.5px; }
+.participation-notes { display: grid; gap: 4px; max-width: 95ch; margin: 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; }
+.participation-totals { display: grid; grid-template-columns: 1.3fr repeat(3, 1fr); gap: 14px; margin: 18px 0 14px; }
+.participation-totals > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: 15px 18px; border: 1px solid var(--card-border); border-radius: 18px; background: var(--mint-50); }
+.participation-totals dt { color: var(--muted); font-size: 13px; }
+.participation-totals dd { margin: 0; color: var(--green-900); font-family: var(--font-head); font-size: 26px; font-weight: 700; line-height: 1.4; }
+.participation-totals .participation-main { border-color: var(--mint-200); background: var(--mint-100); }
+.participation-main dd { font-size: 32px; line-height: 1.25; }
+.participation-scroll { margin-top: 18px; overflow-x: auto; border: 1px solid var(--card-border); border-radius: 16px; }
+.participation-table { width: 100%; min-width: 700px; border-collapse: collapse; font-size: 14px; }
+.participation-table thead th { padding: 11px 16px; color: #fff; background: var(--green-700); font-family: var(--font-head); font-weight: 600; text-align: left; white-space: nowrap; }
+.participation-table tbody th { min-width: 170px; color: var(--green-900); font-weight: 600; text-align: left; }
+.participation-table tbody th, .participation-table td { padding: 11px 16px; border-top: 1px solid #e6f4ed; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.participation-table td { white-space: nowrap; }
+.participation-table tbody tr:hover { background: var(--mint-50); }
+.participation-table small { display: block; color: #92400e; font-size: 12.5px; }
+.participation-rate { display: grid; grid-template-columns: minmax(90px, 1fr) 68px; align-items: center; gap: 3px 12px; min-width: 200px; }
+.participation-rate strong { color: var(--text); text-align: right; }
+.participation-rate small { display: flex; align-items: center; gap: 5px; grid-column: 1 / -1; }
+.participation-meter { display: block; height: 9px; border-radius: 4px; background: var(--mint-150); overflow: hidden; }
+.participation-meter i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--green-700); }
+.participation-form-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+.teacher-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 34px; margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
+.studio-container .teacher-counts label { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 62px; border-bottom: 1px solid #e6f4ed; font-size: 14.5px; }
+.teacher-counts span { min-width: 0; overflow-wrap: anywhere; }
+.teacher-counts small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.studio-container .teacher-counts input:not([type=checkbox]):not([type=radio]) { width: 84px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.participation-save { position: sticky; bottom: 0; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 20px -26px -26px; padding: 16px 26px; border-top: 1px solid var(--card-border); border-radius: 0 0 24px 24px; background: #fff; }
+@media (max-width: 760px) {
+  .participation-card { padding: 18px; }
+  .participation-filters label { max-width: none; }
+  .participation-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .participation-totals .participation-main { grid-column: 1 / -1; }
+  .participation-scroll { overflow: visible; border: 0; }
+  .participation-table, .participation-table tbody { display: block; min-width: 0; }
+  .participation-table thead { display: none; }
+  .participation-table tbody tr { display: grid; gap: 7px; padding: 15px 0; border-top: 1px solid var(--card-border); }
+  .participation-table tbody tr:hover { background: none; }
+  .participation-table tbody th, .participation-table td { display: flex; justify-content: space-between; gap: 14px; padding: 0; border: 0; white-space: normal; text-align: right; }
+  .participation-table tbody th { font-size: 16px; text-align: left; }
+  .participation-table td::before { content: attr(data-label); color: var(--muted); text-align: left; }
+  .participation-table td[data-label="ร้อยละ"]::before { display: none; }
+  .participation-rate { flex: 1; min-width: 0; }
+  .participation-save { margin: 20px -18px -18px; padding: 14px 18px; }
+}

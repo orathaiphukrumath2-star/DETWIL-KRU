@@ -42,6 +42,8 @@ const actions = [
   "archiveData",
   "archiveImport",
   "archiveDelete",
+  "participationData",
+  "participationSave",
   "switchRole",
   "requestRoles",
   "roleDecision",
