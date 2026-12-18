@@ -72,7 +72,7 @@ test('uploads accept the supervision group, and the version names the release', 
   const services = source('WorkService.gs') + source('FileService.gs');
   assert.doesNotMatch(services, /\['PLAN', 'MEDIA', 'STUDENT', 'EVIDENCE'\]\.indexOf/);
   assert.equal(services.match(/DETWIL_ATTACHMENT_KEYS\.indexOf\(payload\.category\)/g).length, 2);
-  assert.match(source('Config.gs'), /DETWIL\.VERSION = '0\.14\.0-subjects';/);
+  assert.match(source('Config.gs'), /DETWIL\.VERSION = '0\.15\.0-reviewers';/);
   assert.match(source('WorkService.gs'), /DETWIL_SUPERVISION_MAX = 6;/);
 });
 

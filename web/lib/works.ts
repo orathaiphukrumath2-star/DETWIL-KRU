@@ -152,6 +152,50 @@ export type WorkContent = {
   themeCode?: string;
   colorCode?: string;
 };
+// For a work waiting for review: the reviewers its level needs, how many approved, and whether the
+// member is one of them.
+export type ReviewProgress = {
+  level: ReviewLevel;
+  approved: number;
+  required: number;
+  mine: boolean;
+};
+export type ReviewLevel = "SCHOOL" | "DISTRICT";
+export const reviewLevelLabels: Record<ReviewLevel, string> = {
+  SCHOOL: "ระดับโรงเรียน",
+  DISTRICT: "ระดับเขต",
+};
+/** "รับรองแล้ว 1/2 คน" when a level needs more than one reviewer. */
+export function reviewText(review?: ReviewProgress) {
+  return review && review.required > 1
+    ? `รับรองแล้ว ${review.approved}/${review.required} คน`
+    : "";
+}
+// What district administrators see of each work waiting for review.
+export type ReviewItem = {
+  id: string;
+  versionId: string;
+  title: string;
+  authorName: string;
+  schoolName: string;
+  level: ReviewLevel;
+  approved: number;
+  required: number;
+  // The number was set for this work instead of the level's number.
+  custom: boolean;
+  // Members who may review it, not counting its owner.
+  reviewers: number;
+  sentAt: string;
+  approvers: { name: string; role: string; at: string; comment: string }[];
+  canApprove: boolean;
+};
+export type ReviewData = {
+  defaults: Record<ReviewLevel, number>;
+  max: number;
+  batchMax: number;
+  items: ReviewItem[];
+  approved?: number;
+};
 export type Work = {
   id: string;
   content: WorkContent;
@@ -162,6 +206,7 @@ export type Work = {
   ownerId?: string;
   publishedVersionId?: string;
   updatedAt?: string;
+  review?: ReviewProgress;
   history?: {
     action: string;
     comment: string;

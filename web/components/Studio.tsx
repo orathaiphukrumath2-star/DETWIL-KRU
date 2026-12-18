@@ -28,6 +28,7 @@ import {
   Palette,
   BadgeCheck,
   ChartColumn,
+  ClipboardCheck,
   Clock,
   FilePenLine,
   FolderKanban,
@@ -47,6 +48,7 @@ import {
   currentAcademicYear,
   isDistrictOffice,
   isFileOnly,
+  reviewText,
   roleLabels,
   semesterLabels,
   subjectGroups,
@@ -64,6 +66,7 @@ import {
 } from "@/lib/works";
 import { ArchiveImport } from "@/components/ArchiveImport";
 import { Participation } from "@/components/Participation";
+import { ReviewControl } from "@/components/ReviewControl";
 import { MemberAdmin, MemberProfile } from "@/components/Membership";
 import { memberApi as api, MemberApiError } from "@/lib/workClient";
 import { WorkView } from "@/components/WorkView";
@@ -461,7 +464,9 @@ export function Studio() {
       setNotice(
         action === "PUBLISH"
           ? "เผยแพร่แล้ว ลิงก์ผลงานเปิดได้โดยไม่ต้องเข้าสู่ระบบ"
-          : "ปรับสถานะผลงานแล้ว",
+          : result.review?.mine
+            ? `รับรองแล้ว รอผู้ตรวจอีก ${result.review.required - result.review.approved} คน`
+            : "ปรับสถานะผลงานแล้ว",
       );
     });
   }
@@ -692,10 +697,12 @@ export function Studio() {
           ? "นำเข้าผลงานปีก่อน"
           : tab === "participation"
             ? "การมีส่วนร่วมของโรงเรียน"
-            : tab === "profile"
-              ? "บัญชีและบทบาท"
-              : ownMenu.find((item) => item.id === group)?.label ||
-                "ผลงานของฉัน";
+            : tab === "reviews"
+              ? "จำนวนผู้ตรวจและการอนุมัติแทน"
+              : tab === "profile"
+                ? "บัญชีและบทบาท"
+                : ownMenu.find((item) => item.id === group)?.label ||
+                  "ผลงานของฉัน";
   const part = (
     id: string,
     label: string,
@@ -777,6 +784,13 @@ export function Studio() {
           : []),
         ...(["SUPER_ADMIN", "AREA_ADMIN"].includes(user?.role || "")
           ? [
+              {
+                id: "reviews",
+                label: "ผู้ตรวจและอนุมัติแทน",
+                icon: ClipboardCheck,
+                active: !editing && tab === "reviews",
+                onSelect: () => openTab("reviews"),
+              },
               {
                 id: "archive",
                 label: "นำเข้าผลงานปีก่อน",
@@ -1042,6 +1056,10 @@ export function Studio() {
                     <ArchiveImport />
                   ) : tab === "participation" ? (
                     <Participation onDirty={setDirty} />
+                  ) : tab === "reviews" ? (
+                    <ReviewControl
+                      onOpen={(id) => void perform(() => openWork(id))}
+                    />
                   ) : tab === "profile" ? (
                     <MemberProfile
                       user={user}
@@ -1112,6 +1130,9 @@ export function Studio() {
                                     work.content.schoolName,
                                   )}
                                 </span>
+                                {reviewText(work.review) && (
+                                  <small>{reviewText(work.review)}</small>
+                                )}
                                 <small>
                                   {work.isPublic ? "เผยแพร่แล้ว" : "ไม่เผยแพร่"}
                                 </small>
@@ -1930,6 +1951,7 @@ export function Studio() {
                                           : "ส่งโรงเรียนตรวจ",
                                         SUBMIT_DISTRICT: "ส่งเขตตรวจ",
                                         APPROVE: "รับรอง",
+                                        ADMIN_APPROVE: "อนุมัติแทนผู้ตรวจ",
                                         RETURN: "ส่งกลับแก้ไข",
                                         REJECT: "ไม่รับรอง",
                                         WITHDRAW: "ถอนคำขอตรวจ",
@@ -1967,6 +1989,9 @@ export function Studio() {
                                 selected.content.schoolName,
                               )}
                             </span>
+                            {reviewText(selected.review) && (
+                              <p>{reviewText(selected.review)}</p>
+                            )}
                             <p>
                               {selected.isPublic
                                 ? "เผยแพร่สาธารณะแล้ว"
@@ -2108,7 +2133,16 @@ export function Studio() {
                                 )}
                               </>
                             )}
-                            {!owner && pending && (
+                            {!owner && pending && selected.review?.mine && (
+                              <p className="studio-notice">
+                                <Check size={17} />
+                                คุณรับรองผลงานนี้แล้ว รอผู้ตรวจอีก{" "}
+                                {selected.review.required -
+                                  selected.review.approved}{" "}
+                                คน
+                              </p>
+                            )}
+                            {!owner && pending && !selected.review?.mine && (
                               <div className="review-actions">
                                 <label>
                                   ความคิดเห็นผู้ตรวจ

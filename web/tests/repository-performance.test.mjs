@@ -16,7 +16,7 @@ function fixture() {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) },
     DETWIL_handleError: error => ({ ok: false, error: { code: error.code || 'TEST_ERROR', message: error.message } }),
   });
-  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'LibraryService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'ReviewService.gs', 'LibraryService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   for (const [name, schema] of Object.entries(context.DETWIL.SHEET_SCHEMAS)) {
     const rows = [Array.from(schema)];
     tables.set(name, { rows, getLastRow: () => rows.length, getMaxRows: () => 1000, getLastColumn: () => schema.length,

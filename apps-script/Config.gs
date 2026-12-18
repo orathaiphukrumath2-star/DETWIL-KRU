@@ -1,6 +1,6 @@
 var DETWIL = DETWIL || {};
 
-DETWIL.VERSION = '0.14.0-subjects';
+DETWIL.VERSION = '0.15.0-reviewers';
 
 DETWIL.PROJECT = Object.freeze({
   systemName: 'DETWIL',

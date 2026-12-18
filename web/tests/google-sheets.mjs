@@ -22,7 +22,7 @@ export function fixture({ maxRows = 1000 } = {}) {
     Session: { getActiveUser: () => ({ getEmail: () => 'admin@example.org' }), getEffectiveUser: () => ({ getEmail: () => 'admin@example.org' }) },
     SpreadsheetApp: { openById: () => ({ getSheetByName: name => tables.get(name) || null }) },
   });
-  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'LibraryService.gs', 'ParticipationService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(source(file), context);
+  for (const file of ['Config.gs', 'Utils.gs', 'ValidationService.gs', 'Repository.gs', 'WorkService.gs', 'LibraryService.gs', 'ParticipationService.gs', 'ReviewService.gs', 'FileService.gs', 'MembershipService.gs', 'AuthService.gs', 'Code.gs']) vm.runInContext(source(file), context);
   for (const [name, schema] of Object.entries(context.DETWIL.SHEET_SCHEMAS)) {
     const sheet = { rows: [Array.from(schema)], max: maxRows, getLastRow: () => sheet.rows.length, getMaxRows: () => sheet.max, insertRowsAfter: (_row, count) => { sheet.max += count; }, getLastColumn: () => schema.length,
       getRange(row, col, height = 1, width = 1) {
@@ -64,5 +64,5 @@ export function fixture({ maxRows = 1000 } = {}) {
   const save = (who, patch = {}) => ok('saveWork', { content: { ...content, ...patch } }, who);
   const flow = (work, command, who) => ok('workflow', { id: work.id, versionId: work.versionId, command, comment: '' }, who);
   const publish = (work, who) => { flow(work, 'SUBMIT_SCHOOL', who); flow(work, 'APPROVE', 'checker'); flow(work, 'SUBMIT_DISTRICT', who); flow(work, 'APPROVE', 'supervisor'); return flow(work, 'PUBLISH', who); };
-  return { context, tables, writes, rows, add, call, ok, save, flow, publish, content };
+  return { context, tables, writes, rows, add, call, ok, save, flow, publish, content, account };
 }

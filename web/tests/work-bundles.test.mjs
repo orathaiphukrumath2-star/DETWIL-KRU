@@ -8,7 +8,7 @@ import { sheetSchemas } from '../lib/schema.ts';
 import { isSameOrigin } from '../lib/requestSecurity.ts';
 
 function fixture() {
-  const tables = { WORKS: [], USER_ROLES: [{ UserRoleID: 'teacher-grant', UserID: 't1', RoleCode: 'TEACHER', ScopeType: 'SCHOOL', ScopeID: 's1', Status: 'ACTIVE' }], AUDIT_LOG: [], AUTH_SESSIONS: [], FILES: [], REVIEWS: [], RECORD_VERSIONS: [], WORKFLOW_LOG: [], USERS: [], AUTH_CREDENTIALS: [], SCHOOLS: [{ SchoolID: 's1', SchoolName: 'School One', Status: 'ACTIVE' }, { SchoolID: 's2', SchoolName: 'School Two', Status: 'ACTIVE' }] };
+  const tables = { WORKS: [], USER_ROLES: [{ UserRoleID: 'teacher-grant', UserID: 't1', RoleCode: 'TEACHER', ScopeType: 'SCHOOL', ScopeID: 's1', Status: 'ACTIVE' }], AUDIT_LOG: [], AUTH_SESSIONS: [], FILES: [], REVIEWS: [], RECORD_VERSIONS: [], WORKFLOW_LOG: [], SETTINGS: [], USERS: [], AUTH_CREDENTIALS: [], SCHOOLS: [{ SchoolID: 's1', SchoolName: 'School One', Status: 'ACTIVE' }, { SchoolID: 's2', SchoolName: 'School Two', Status: 'ACTIVE' }] };
   const properties = {};
   const context = vm.createContext({ console, Date, JSON, Object, String, Number, Array, Error, Boolean,
     DETWIL: { SHEET_SCHEMAS: {}, PROPERTY_KEYS: {} },
@@ -27,6 +27,7 @@ function fixture() {
   });
   vm.runInContext(readFileSync(new URL('../../apps-script/LibraryService.gs', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../apps-script/WorkService.gs', import.meta.url), 'utf8'), context);
+  vm.runInContext(readFileSync(new URL('../../apps-script/ReviewService.gs', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../apps-script/MembershipService.gs', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../apps-script/FileService.gs', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../apps-script/AuthService.gs', import.meta.url), 'utf8'), context);

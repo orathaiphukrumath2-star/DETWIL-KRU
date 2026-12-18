@@ -12,7 +12,7 @@ const source = name => readFileSync(new URL('../../apps-script/' + name, import.
 const same = (left, right, message) => assert.deepEqual(JSON.parse(JSON.stringify(left)), JSON.parse(JSON.stringify(right)), message);
 
 function fixture() {
-  const tables = { WORKS: [], FILES: [], REVIEWS: [], RECORD_VERSIONS: [], WORKFLOW_LOG: [], SCHOOLS: [{ SchoolID: 's1', SchoolName: 'ท่าบ่อ', Status: 'ACTIVE' }, { SchoolID: 'office', SchoolName: 'สพม.หนองคาย', Status: 'ACTIVE' }] };
+  const tables = { WORKS: [], FILES: [], REVIEWS: [], RECORD_VERSIONS: [], WORKFLOW_LOG: [], SETTINGS: [], SCHOOLS: [{ SchoolID: 's1', SchoolName: 'ท่าบ่อ', Status: 'ACTIVE' }, { SchoolID: 'office', SchoolName: 'สพม.หนองคาย', Status: 'ACTIVE' }] };
   const context = vm.createContext({ console, Date, JSON, Object, String, Number, Array, Error, Boolean, isFinite,
     DETWIL: { SHEET_SCHEMAS: {}, PROPERTY_KEYS: {} },
     DETWIL_bool: x => x === true || String(x).toUpperCase() === 'TRUE', DETWIL_uuid: randomUUID, DETWIL_nowIso: () => new Date().toISOString(),
@@ -21,7 +21,7 @@ function fixture() {
     DETWIL_findFirstByField: (table, field, value) => { const row = tables[table]?.find(r => r[field] === value); return row ? structuredClone(row) : null; },
     Utilities: { DigestAlgorithm: {}, Charset: {}, computeDigest: (_a, value) => createHash('sha256').update(value).digest(), base64Encode: value => Buffer.from(value).toString('base64') },
   });
-  for (const file of ['WorkService.gs', 'LibraryService.gs', 'FileService.gs']) vm.runInContext(source(file), context);
+  for (const file of ['WorkService.gs', 'ReviewService.gs', 'LibraryService.gs', 'FileService.gs']) vm.runInContext(source(file), context);
   context.DETWIL_workWrite_ = (table, row, id) => { const index = id ? tables[table].findIndex(r => r[id] === row[id]) : -1; const clone = JSON.parse(JSON.stringify(row)); if (index >= 0) tables[table][index] = clone; else tables[table].push(clone); };
   const teacher = { UserID: 't1', DisplayName: 'Teacher', SchoolID: 's1', PrimaryRole: 'TEACHER' };
   const officer = { UserID: 'o1', DisplayName: 'Officer', SchoolID: 'office', PrimaryRole: 'TEACHER' };

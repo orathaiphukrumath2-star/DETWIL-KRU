@@ -9,7 +9,7 @@ import { allowAuthAttempt } from '../lib/rateLimit.ts';
 const google = (email, sub = 'sub-' + email.split('@')[0], extra = {}) => ({ google: { sub, email, emailVerified: true, name: 'Google Name', ...extra } });
 
 function fixture() {
-  const tables = { USERS: [], USER_ROLES: [], AUTH_CREDENTIALS: [], AUTH_SESSIONS: [], AUDIT_LOG: [], WORKS: [], WORKFLOW_LOG: [], FILES: [], RECORD_VERSIONS: [], SCHOOLS: [{ SchoolID: 's1', SchoolName: 'School One', Status: 'ACTIVE' }, { SchoolID: 's2', SchoolName: 'School Two', Status: 'ACTIVE' }] };
+  const tables = { USERS: [], USER_ROLES: [], AUTH_CREDENTIALS: [], AUTH_SESSIONS: [], AUDIT_LOG: [], WORKS: [], WORKFLOW_LOG: [], SETTINGS: [], FILES: [], RECORD_VERSIONS: [], SCHOOLS: [{ SchoolID: 's1', SchoolName: 'School One', Status: 'ACTIVE' }, { SchoolID: 's2', SchoolName: 'School Two', Status: 'ACTIVE' }] };
   const clone = row => row ? JSON.parse(JSON.stringify(row)) : null;
   const context = vm.createContext({ console, Date, JSON, Object, String, Number, Array, Boolean, Error,
     DETWIL: { SHEET_SCHEMAS: { AUTH_SESSIONS: ['SessionID','TokenHash','UserID','ExpiresAt','CreatedAt','IsDeleted','ActiveRoleID'] }, PROPERTY_KEYS: {} },
@@ -23,7 +23,7 @@ function fixture() {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     MailApp: { sendEmail: () => assert.fail('No registration email quota should be consumed') }, GmailApp: { sendEmail: () => assert.fail('No Gmail calls should be made') },
   });
-  for (const file of ['WorkService.gs', 'LibraryService.gs', 'MembershipService.gs', 'AuthService.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
+  for (const file of ['WorkService.gs', 'ReviewService.gs', 'LibraryService.gs', 'MembershipService.gs', 'AuthService.gs']) vm.runInContext(readFileSync(new URL('../../apps-script/' + file, import.meta.url), 'utf8'), context);
   context.DETWIL_workWrite_ = (table, row, id) => { const index = id ? tables[table].findIndex(r => r[id] === row[id]) : -1; if (index < 0) tables[table].push(clone(row)); else tables[table][index] = clone(row); };
   context.DETWIL_updateRecordById = (table, field, id, patch) => { const row = context.DETWIL_findFirstByField(table, field, id); Object.assign(row, patch); context.DETWIL_workWrite_(table, row, field); return row; };
   function grant(user, role, school = '', status = 'ACTIVE') { const row = { UserRoleID: randomUUID(), UserID: user.UserID, RoleCode: role, ScopeType: school ? 'SCHOOL' : 'GLOBAL', ScopeID: school || 'DETWIL', Status: status, IsDeleted: 'FALSE' }; tables.USER_ROLES.push(row); return row; }

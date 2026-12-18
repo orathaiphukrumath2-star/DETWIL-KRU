@@ -1,4 +1,4 @@
-var DETWIL_WORK_ACTIONS = ['googleLogin', 'publicWorks', 'publicWork', 'session', 'workspace', 'logout', 'myWorks', 'getWork', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'uploadStart', 'uploadChunk', 'filePreview', 'downloadFile', 'adminData', 'saveSchool', 'createUser', 'publicSchools', 'archiveData', 'archiveImport', 'archiveDelete', 'participationData', 'participationSave'];
+var DETWIL_WORK_ACTIONS = ['googleLogin', 'publicWorks', 'publicWork', 'session', 'workspace', 'logout', 'myWorks', 'getWork', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'uploadStart', 'uploadChunk', 'filePreview', 'downloadFile', 'adminData', 'saveSchool', 'createUser', 'publicSchools', 'archiveData', 'archiveImport', 'archiveDelete', 'participationData', 'participationSave', 'reviewData', 'reviewSettings', 'reviewApprove'];
 // Works saved before version 0.11.0 can still hold 'lesson'; their owner picks one of these at the next save.
 var DETWIL_WORK_TYPES = ['media', 'classroom', 'research', 'bestpractice'];
 // For these types the work is the finished document itself, so no lesson plan or teaching media goes with it.
@@ -56,6 +56,17 @@ function DETWIL_workWrite_(table, record, idField) {
   }
   DETWIL_growSheet_(sheet, target);
   sheet.getRange(target, 1, 1, headers.length).setValues([row]);
+  if (typeof DETWIL_invalidateTable_ === 'function') DETWIL_invalidateTable_(table);
+}
+
+// Several new rows in one write, for changes made to many works at once.
+function DETWIL_workAppend_(table, records) {
+  if (!records.length) return;
+  var sheet = DETWIL_getSheet(table);
+  var headers = DETWIL_getHeaders(table);
+  var start = sheet.getLastRow() + 1;
+  DETWIL_growSheet_(sheet, start + records.length - 1);
+  sheet.getRange(start, 1, records.length, headers.length).setValues(records.map(function(record) { return DETWIL_sheetRow_(headers, record); }));
   if (typeof DETWIL_invalidateTable_ === 'function') DETWIL_invalidateTable_(table);
 }
 
@@ -127,17 +138,19 @@ function DETWIL_inGroup_(w, group) {
 function DETWIL_myWorks_(user, payload) {
   var live = DETWIL_readAll('WORKS').filter(function(w) { return !DETWIL_bool(w.IsDeleted); });
   var own = live.filter(function(w) { return w.OwnerUserID === user.UserID; });
-  var queue = live.filter(function(w) { return DETWIL_inQueue_(user, w); });
+  var state = DETWIL_reviewState_();
+  // A reviewer who approved a work that needs more reviewers has nothing left to do with it.
+  var queue = live.filter(function(w) { return DETWIL_inQueue_(user, w) && !DETWIL_reviewProgress_(w, state, user).mine; });
   var counts = { all: own.length, queue: queue.length };
   ['draft', 'pending', 'approved', 'public'].forEach(function(group) { counts[group] = own.filter(function(w) { return DETWIL_inGroup_(w, group); }).length; });
   var rows = payload.queue ? queue : own.filter(function(w) { return DETWIL_inGroup_(w, String(payload.status || '')); });
   rows.reverse();
   var offset = Math.max(0, Math.floor(Number(payload.offset) || 0));
-  return { items: rows.slice(offset, offset + 30).map(DETWIL_privateProjection_), total: rows.length, counts: counts, schools: DETWIL_readAll('SCHOOLS').filter(function(s) { return s.Status === 'ACTIVE' && !DETWIL_bool(s.IsDeleted) && (DETWIL_areaRole_(user) || s.SchoolID === user.SchoolID); }).map(function(s) { return { id: s.SchoolID, name: s.SchoolName }; }) };
+  return { items: rows.slice(offset, offset + 30).map(function(w) { return DETWIL_reviewedProjection_(w, state, user); }), total: rows.length, counts: counts, schools: DETWIL_readAll('SCHOOLS').filter(function(s) { return s.Status === 'ACTIVE' && !DETWIL_bool(s.IsDeleted) && (DETWIL_areaRole_(user) || s.SchoolID === user.SchoolID); }).map(function(s) { return { id: s.SchoolID, name: s.SchoolName }; }) };
 }
 
-function DETWIL_workDetails_(work) {
-  var data = DETWIL_privateProjection_(work);
+function DETWIL_workDetails_(work, user) {
+  var data = DETWIL_reviewedProjection_(work, DETWIL_reviewState_(), user);
   data.history = DETWIL_readAll('WORKFLOW_LOG').filter(function(log) { return log.RecordType === 'WORK' && log.RecordID === work.WorkID; }).slice(-50).map(function(log) { return { action: log.Action, comment: log.Comment, role: log.ActorRole, createdAt: log.CreatedAt, versionId: log.VersionID }; });
   return data;
 }
@@ -150,7 +163,7 @@ function DETWIL_workspace_(user, payload) {
     try {
     var work = DETWIL_workRow_(payload.id);
     if (!DETWIL_canReadWork_(user, work)) DETWIL_workError_('FORBIDDEN', 'ไม่มีสิทธิ์อ่านผลงานนี้');
-    data.work = DETWIL_workDetails_(work);
+    data.work = DETWIL_workDetails_(work, user);
     } catch (error) { data.workError = error.code ? error.message : 'ไม่สามารถเปิดผลงานที่ระบุได้'; }
   }
   return data;
@@ -322,8 +335,10 @@ function DETWIL_approvalIndex_(reviews) {
     if (row.RecordType !== 'WORK') return;
     var key = row.RecordID + ':' + row.VersionID;
     if (row.Action === 'RETURN' || row.Action === 'REJECT') index[key] = row.ToApprovalStatus;
-    if (row.Action === 'APPROVE' && row.FromApprovalStatus === 'SCHOOL_PENDING' && row.ToApprovalStatus === 'SCHOOL_APPROVED') index[key] = 'SCHOOL_APPROVED';
-    if (row.Action === 'APPROVE' && row.FromApprovalStatus === 'DISTRICT_PENDING' && row.ToApprovalStatus === 'DISTRICT_APPROVED' && index[key] === 'SCHOOL_APPROVED') index[key] = 'DISTRICT_APPROVED';
+    // A reviewer's approval moves a work on only when enough reviewers approved; an administrator's always does.
+    var approved = row.Action === 'APPROVE' || row.Action === 'ADMIN_APPROVE';
+    if (approved && row.FromApprovalStatus === 'SCHOOL_PENDING' && row.ToApprovalStatus === 'SCHOOL_APPROVED') index[key] = 'SCHOOL_APPROVED';
+    if (approved && row.FromApprovalStatus === 'DISTRICT_PENDING' && row.ToApprovalStatus === 'DISTRICT_APPROVED' && index[key] === 'SCHOOL_APPROVED') index[key] = 'DISTRICT_APPROVED';
   });
   return index;
 }
@@ -356,7 +371,11 @@ function DETWIL_privateProjection_(work) {
 }
 
 function DETWIL_workLog_(work, user, action, previous, comment) {
-  DETWIL_workWrite_('WORKFLOW_LOG', { WorkflowLogID: DETWIL_uuid(), RecordType: 'WORK', RecordID: work.WorkID, VersionID: work.CurrentVersionID, FromApprovalStatus: previous, ToApprovalStatus: work.ApprovalStatus, ToPublishLevel: DETWIL_bool(work.IsPublic) ? 'PUBLIC' : 'PRIVATE', Action: action, Comment: comment || '', ActorUserID: user.UserID, ActorRole: user.PrimaryRole, ActorSchoolID: user.SchoolID, CreatedAt: DETWIL_nowIso() });
+  DETWIL_workWrite_('WORKFLOW_LOG', DETWIL_workLogRecord_(work, user, action, previous, comment));
+}
+
+function DETWIL_workLogRecord_(work, user, action, previous, comment) {
+  return { WorkflowLogID: DETWIL_uuid(), RecordType: 'WORK', RecordID: work.WorkID, VersionID: work.CurrentVersionID, FromApprovalStatus: previous, ToApprovalStatus: work.ApprovalStatus, ToPublishLevel: DETWIL_bool(work.IsPublic) ? 'PUBLIC' : 'PRIVATE', Action: action, Comment: comment || '', ActorUserID: user.UserID, ActorRole: user.PrimaryRole, ActorSchoolID: user.SchoolID, CreatedAt: DETWIL_nowIso() };
 }
 
 function DETWIL_saveWork_(payload, user) {
@@ -375,7 +394,7 @@ function DETWIL_saveWork_(payload, user) {
   DETWIL_workWrite_('RECORD_VERSIONS', { VersionID: work.CurrentVersionID, RecordType: 'WORK', RecordID: work.WorkID, VersionNo: work.VersionNo, SnapshotJson: work.ContentJson, ChangeReason: 'SAVE', VersionStatus: 'SAVED', CreatedAt: now, CreatedBy: user.UserID });
   DETWIL_workWrite_('WORKS', work, 'WorkID');
   DETWIL_workLog_(work, user, 'SAVE', previous);
-  return payload.includeHistory === true ? DETWIL_workDetails_(work) : DETWIL_privateProjection_(work);
+  return payload.includeHistory === true ? DETWIL_workDetails_(work, user) : DETWIL_privateProjection_(work);
 }
 
 function DETWIL_workflow_(payload, user) {
@@ -414,13 +433,18 @@ function DETWIL_workflow_(payload, user) {
     var allowed = level === 'SCHOOL' ? (user.PrimaryRole === 'SCHOOL_ADMIN' && user.SchoolID && user.SchoolID === work.SchoolID) : DETWIL_areaRole_(user);
     if (!level || !allowed || user.UserID === work.OwnerUserID) DETWIL_workError_('FORBIDDEN', 'ไม่มีสิทธิ์ตรวจผลงานนี้ หรือไม่สามารถตรวจผลงานตนเองได้');
     var comment = DETWIL_workText_(payload.comment, 2000, action !== 'APPROVE');
-    work.ApprovalStatus = action === 'APPROVE' ? level + '_APPROVED' : action === 'RETURN' ? 'RETURNED' : 'REJECTED';
+    if (action === 'APPROVE') {
+      // The work waits at this level until as many reviewers as the administrators set have approved it.
+      var progress = DETWIL_reviewProgress_(work, DETWIL_reviewState_(), user);
+      if (progress.mine) DETWIL_workError_('INVALID_STATE', 'คุณรับรองผลงานนี้แล้ว รอผู้ตรวจคนอื่น');
+      work.ApprovalStatus = progress.approved + 1 >= progress.required ? level + '_APPROVED' : previous;
+    } else work.ApprovalStatus = action === 'RETURN' ? 'RETURNED' : 'REJECTED';
     DETWIL_workWrite_('REVIEWS', { ReviewID: DETWIL_uuid(), RecordType: 'WORK', RecordID: work.WorkID, VersionID: work.CurrentVersionID, ReviewLevel: level, ReviewerUserID: user.UserID, ReviewerRole: user.PrimaryRole, Decision: action, Comment: comment, ResolvedAt: DETWIL_nowIso(), CreatedAt: DETWIL_nowIso(), CreatedBy: user.UserID });
   } else { DETWIL_workError_('INVALID_STATE', 'ไม่สามารถเปลี่ยนสถานะด้วยคำสั่งนี้ได้'); }
   work.UpdatedAt = DETWIL_nowIso();
   DETWIL_workWrite_('WORKS', work, 'WorkID');
   DETWIL_workLog_(work, user, action, previous, payload.comment);
-  return payload.includeHistory === true ? DETWIL_workDetails_(work) : DETWIL_privateProjection_(work);
+  return payload.includeHistory === true ? DETWIL_workDetails_(work, user) : DETWIL_privateProjection_(work);
 }
 
 function DETWIL_attachFile_(payload, user) {
@@ -509,7 +533,7 @@ function DETWIL_workApi_(action, payload, token) {
       if (typeof DETWIL_refreshReads_ === 'function') DETWIL_refreshReads_();
       return DETWIL_jsonSuccess(DETWIL_googleLogin_(payload));
     }
-    if (['createUser', 'saveSchool', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'archiveDelete', 'participationSave'].indexOf(action) >= 0 || (action === 'archiveImport' && payload.check !== true)) {
+    if (['createUser', 'saveSchool', 'saveWork', 'workflow', 'uploadFile', 'attachFile', 'archiveDelete', 'participationSave', 'reviewSettings', 'reviewApprove'].indexOf(action) >= 0 || (action === 'archiveImport' && payload.check !== true)) {
       lock = LockService.getScriptLock(); lock.waitLock(30000);
       if (typeof DETWIL_refreshReads_ === 'function') DETWIL_refreshReads_();
     }
@@ -528,7 +552,7 @@ function DETWIL_workApi_(action, payload, token) {
     if (action === 'getWork') {
       var work = DETWIL_workRow_(payload.id);
       if (!DETWIL_canReadWork_(user, work)) DETWIL_workError_('FORBIDDEN', 'ไม่มีสิทธิ์อ่านผลงานนี้');
-      return DETWIL_jsonSuccess(DETWIL_workDetails_(work));
+      return DETWIL_jsonSuccess(DETWIL_workDetails_(work, user));
     }
     if (action === 'adminData') {
       if (user.PrimaryRole !== 'SUPER_ADMIN') DETWIL_workError_('FORBIDDEN', 'เฉพาะผู้ดูแลระบบ');
@@ -564,6 +588,9 @@ function DETWIL_workApi_(action, payload, token) {
     if (action === 'archiveDelete') return DETWIL_jsonSuccess(DETWIL_archiveDelete_(payload, user));
     if (action === 'participationData') return DETWIL_jsonSuccess(DETWIL_participationData_(user));
     if (action === 'participationSave') return DETWIL_jsonSuccess(DETWIL_participationSave_(payload, user));
+    if (action === 'reviewData') return DETWIL_jsonSuccess(DETWIL_reviewData_(user));
+    if (action === 'reviewSettings') return DETWIL_jsonSuccess(DETWIL_reviewSettings_(payload, user));
+    if (action === 'reviewApprove') return DETWIL_jsonSuccess(DETWIL_reviewApprove_(payload, user));
     if (action === 'saveWork') return DETWIL_jsonSuccess(DETWIL_saveWork_(payload, user));
     if (action === 'workflow') return DETWIL_jsonSuccess(DETWIL_workflow_(payload, user));
     if (action === 'uploadFile') return DETWIL_jsonSuccess(DETWIL_uploadFile_(payload, user));

@@ -192,9 +192,10 @@ export function updateWorkList(
 ) {
   const exists = list.items.some((item) => item.id === work.id);
   if (queue) {
-    const waiting = ["SCHOOL_PENDING", "DISTRICT_PENDING"].includes(
-      work.approvalStatus,
-    );
+    // A reviewer who approved a work that needs more reviewers has nothing left to do with it.
+    const waiting =
+      ["SCHOOL_PENDING", "DISTRICT_PENDING"].includes(work.approvalStatus) &&
+      !work.review?.mine;
     return {
       ...list,
       items: waiting
